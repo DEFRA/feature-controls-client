@@ -28,4 +28,15 @@ describe("FeatureControls", () => {
 
     expect(feature).toEqual({ value: false, scopes: [] });
   });
+
+  it("getFeature returns an undefined value when the feature is absent and no default is given", async () => {
+    fetchMock.mockResponseOnce("", { status: 404 });
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("missing-thing");
+
+    expect(feature.value).toBeUndefined();
+    expect(feature.scopes).toEqual([]);
+  });
 });
