@@ -18,4 +18,14 @@ describe("FeatureControls", () => {
     expect(feature.value).toBe(true);
     expect(feature.scopes).toEqual(["feature.show-new-thing"]);
   });
+
+  it("getFeature returns the default when the feature is absent (404)", async () => {
+    fetchMock.mockResponseOnce("", { status: 404 });
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("missing-thing", false);
+
+    expect(feature).toEqual({ value: false, scopes: [] });
+  });
 });
