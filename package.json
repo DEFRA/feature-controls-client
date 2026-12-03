@@ -28,14 +28,14 @@
   "devDependencies": {
     "@changesets/changelog-github": "1.0.1",
     "@changesets/cli": "3.0.3",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "husky": "9.1.7",
-    "lint-staged": "17.6.1",
+    "lint-staged": "17.6.2",
     "neostandard": "0.14.1",
     "prettier": "3.10.1",
-    "vitest": "5.1.1",
+    "vitest": "5.1.2",
     "vitest-fetch-mock": "0.4.5"
   }
 }
