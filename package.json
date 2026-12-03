@@ -1,0 +1,41 @@
+{
+  "name": "@defra/feature-controls-client",
+  "version": "0.0.1",
+  "license": "OGL-UK-3.0",
+  "description": "Library to simplify the use of grants-config-feature-controls",
+  "engines": {
+    "node": ">=26.13.1",
+    "npm": ">=11.10.0"
+  },
+  "author": "Defra Grants Platform Experience Team",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "prepare": "husky",
+    "github:release": "npm run publish:changed && npx cdp-github-release @defra/feature-controls-client",
+    "lint": "eslint --cache --cache-strategy content \"**/*.{cjs,js}\"",
+    "lint:fix": "npm run lint -- --fix",
+    "format": "prettier --write \"**/*.{cjs,js,json,md}\"",
+    "format:check": "prettier --check \"**/*.{cjs,js,json,md}\"",
+    "git:pre-commit-hook": "npm run format:check && npm run lint",
+    "git:pre-push-hook": "npm run security-audit && npm test",
+    "security-audit": "npm audit --audit-level=critical",
+    "publish:changed": "changeset publish",
+    "test": "TZ=UTC vitest run --coverage",
+    "version:changed": "changeset version",
+    "version:create": "changeset"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "1.0.1",
+    "@changesets/cli": "3.0.3",
+    "@vitest/coverage-v8": "5.1.1",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.1",
+    "neostandard": "0.14.1",
+    "prettier": "3.10.1",
+    "vitest": "5.1.1",
+    "vitest-fetch-mock": "0.4.5"
+  }
+}

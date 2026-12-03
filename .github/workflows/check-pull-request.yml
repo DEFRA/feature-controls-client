@@ -1,0 +1,52 @@
+name: Check Pull Request
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+
+permissions:
+  contents: write
+
+jobs:
+  cdp-workflows:
+    name: Run Pull Request Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 #v7.1.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: "https://registry.npmjs.org/"
+          cache: npm
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Scan security vulnerabilities
+        run: npm audit --audit-level=high --omit dev
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Test
+        if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
+        run: npm test
+
+      - name: SonarCloud Scan
+        if: github.actor != 'dependabot[bot]' &&
+          !startsWith(github.head_ref, 'changeset-release/')
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 #8.5.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
