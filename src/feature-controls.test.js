@@ -165,4 +165,32 @@ describe("FeatureControls", () => {
       vi.useRealTimers();
     }
   });
+
+  it("clear(name) invalidates only that feature, leaving others cached", async () => {
+    fetchMock.mockResponse(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    await featureControls.getFeature("example_number");
+    await featureControls.getFeature("example_text");
+    featureControls.clear("example_number");
+    await featureControls.getFeature("example_number");
+    await featureControls.getFeature("example_text");
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("clear() invalidates all cached features", async () => {
+    fetchMock.mockResponse(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    await featureControls.getFeature("example_number");
+    await featureControls.getFeature("example_text");
+    featureControls.clear();
+    await featureControls.getFeature("example_number");
+    await featureControls.getFeature("example_text");
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
 });

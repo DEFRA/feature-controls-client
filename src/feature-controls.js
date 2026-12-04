@@ -33,6 +33,14 @@ export class FeatureControls {
     return result;
   }
 
+  clear(name) {
+    if (name === undefined) {
+      this.#cache.clear();
+    } else {
+      this.#cache.delete(name.toUpperCase());
+    }
+  }
+
   async #fetchFeature(name, featureName, defaultValue) {
     try {
       const res = await this.#fetch(
