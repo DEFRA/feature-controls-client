@@ -24,7 +24,9 @@ describe("FeatureControls", () => {
 
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
-    const feature = await featureControls.getFeature("missing-thing", false);
+    const feature = await featureControls.getFeature("missing-thing", {
+      defaultValue: false,
+    });
 
     expect(feature).toEqual({ value: false, scopes: [] });
   });
@@ -45,7 +47,9 @@ describe("FeatureControls", () => {
 
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
-    const feature = await featureControls.getFeature("flaky-thing", false);
+    const feature = await featureControls.getFeature("flaky-thing", {
+      defaultValue: false,
+    });
 
     expect(feature).toEqual({
       value: false,
@@ -59,7 +63,9 @@ describe("FeatureControls", () => {
 
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
-    const feature = await featureControls.getFeature("flaky-thing", false);
+    const feature = await featureControls.getFeature("flaky-thing", {
+      defaultValue: false,
+    });
 
     expect(feature).toEqual({
       value: false,
@@ -71,7 +77,9 @@ describe("FeatureControls", () => {
   it("getFeature returns an error and does not call the broker when the name contains spaces", async () => {
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
-    const feature = await featureControls.getFeature("show new thing", false);
+    const feature = await featureControls.getFeature("show new thing", {
+      defaultValue: false,
+    });
 
     expect(feature).toEqual({
       value: false,
@@ -126,8 +134,8 @@ describe("FeatureControls", () => {
 
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
-    await featureControls.getFeature("missing_thing", false);
-    await featureControls.getFeature("missing_thing", false);
+    await featureControls.getFeature("missing_thing", { defaultValue: false });
+    await featureControls.getFeature("missing_thing", { defaultValue: false });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -138,8 +146,12 @@ describe("FeatureControls", () => {
 
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
-    const first = await featureControls.getFeature("example_number", false);
-    const second = await featureControls.getFeature("example_number", false);
+    const first = await featureControls.getFeature("example_number", {
+      defaultValue: false,
+    });
+    const second = await featureControls.getFeature("example_number", {
+      defaultValue: false,
+    });
 
     expect(first.error).toBeDefined();
     expect(second).toEqual({ value: true, scopes: [] });

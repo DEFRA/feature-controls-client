@@ -51,12 +51,13 @@ export class FeatureControls {
    * Look up a feature control by name.
    *
    * @param {string} name - Feature control name.
-   * @param {*} [defaultValue] - Value returned when the feature is absent,
-   *   inactive, or the request fails.
+   * @param {object} [options] - Lookup options.
+   * @param {*} [options.defaultValue] - Value returned when the feature is
+   *   absent, inactive, or the request fails.
    * @returns {Promise<FeatureResult>} The feature's value and scopes, plus an
    *   `error` string when the lookup did not succeed.
    */
-  async getFeature(name, defaultValue) {
+  async getFeature(name, { defaultValue } = {}) {
     if (/\s/.test(name)) {
       return {
         value: defaultValue,
