@@ -21,9 +21,6 @@ permissions:
 
 jobs:
   release:
-    # TEMPORARY: disabled for the initial push to main so nothing publishes.
-    # Re-enable (remove this line) once the repo is bootstrapped.
-    if: false
     runs-on: ubuntu-latest
 
     steps:
