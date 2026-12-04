@@ -46,6 +46,9 @@
     "vitest": "5.1.2",
     "vitest-fetch-mock": "0.4.5"
   },
+  "dependencies": {
+    "convict": "6.2.5"
+  },
   "release-it": {
     "npm": {
       "publish": false
