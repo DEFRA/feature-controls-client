@@ -8,13 +8,24 @@ export class FeatureControls {
   }
 
   async getFeature(name, defaultValue) {
-    const res = await this.#fetch(
-      `${this.#baseUrl}/api/feature-control/${name}`,
-    );
-    if (res.status === 404) {
-      return { value: defaultValue, scopes: [] };
+    try {
+      const res = await this.#fetch(
+        `${this.#baseUrl}/api/feature-control/${name}`,
+      );
+      if (res.status === 404) {
+        return { value: defaultValue, scopes: [] };
+      }
+      if (!res.ok) {
+        return {
+          value: defaultValue,
+          scopes: [],
+          error: `feature-control ${name}: HTTP ${res.status}`,
+        };
+      }
+      const { value, scopes } = await res.json();
+      return { value, scopes };
+    } catch (err) {
+      return { value: defaultValue, scopes: [], error: err.message };
     }
-    const { value, scopes } = await res.json();
-    return { value, scopes };
   }
 }

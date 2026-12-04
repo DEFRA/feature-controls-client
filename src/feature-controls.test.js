@@ -39,4 +39,32 @@ describe("FeatureControls", () => {
     expect(feature.value).toBeUndefined();
     expect(feature.scopes).toEqual([]);
   });
+
+  it("getFeature returns the default and an error when the broker errors (500)", async () => {
+    fetchMock.mockResponseOnce("", { status: 500 });
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("flaky-thing", false);
+
+    expect(feature).toEqual({
+      value: false,
+      scopes: [],
+      error: "feature-control flaky-thing: HTTP 500",
+    });
+  });
+
+  it("getFeature returns the default and an error when the request fails", async () => {
+    fetchMock.mockRejectOnce(new Error("network down"));
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("flaky-thing", false);
+
+    expect(feature).toEqual({
+      value: false,
+      scopes: [],
+      error: "network down",
+    });
+  });
 });
