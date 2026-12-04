@@ -7,6 +7,14 @@
     "node": ">=26.13.1",
     "npm": ">=11.10.0"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DEFRA/feature-controls-client.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DEFRA/feature-controls-client/issues"
+  },
+  "homepage": "https://github.com/DEFRA/feature-controls-client#readme",
   "author": "Defra Grants Platform Experience Team",
   "type": "module",
   "main": "index.js",
@@ -40,5 +48,26 @@
   },
   "dependencies": {
     "convict": "6.2.5"
+  },
+  "release-it": {
+    "npm": {
+      "publish": false
+    },
+    "github": {
+      "release": true,
+      "releaseName": "Release ${version}",
+      "releaseNotes": "echo ''"
+    },
+    "git": {
+      "commitMessage": "Tagged @defra/feature-controls-client ${version}",
+      "tagName": "@defra/feature-controls-client-${version}",
+      "requireCleanWorkingDir": false,
+      "commitArgs": [
+        "--no-verify"
+      ]
+    }
+  },
+  "bin": {
+    "cdp-github-release": "ci/release-it.sh"
   }
 }
