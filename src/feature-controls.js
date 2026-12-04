@@ -10,7 +10,7 @@ export class FeatureControls {
   async getFeature(name, defaultValue) {
     try {
       const res = await this.#fetch(
-        `${this.#baseUrl}/api/feature-control/${name}`,
+        `${this.#baseUrl}/api/feature-control/${name.toUpperCase()}`,
       );
       if (res.status === 404) {
         return { value: defaultValue, scopes: [] };
