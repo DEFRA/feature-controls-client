@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   cdp-workflows:
@@ -43,28 +44,22 @@ jobs:
         if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
         run: npm test
 
-  sonarqube:
-    name: SonarCloud scan
-    if: >-
-      github.actor != 'dependabot[bot]' &&
-      !startsWith(github.head_ref, 'changeset-release/')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
       - name: Cache SonarQube packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
-      - uses: SonarSource/sonarqube-auth-action@v1.2
+      - name: SonarQube auth
+        if: >-
+          github.actor != 'dependabot[bot]' &&
+          !startsWith(github.head_ref, 'changeset-release/')
+        uses: SonarSource/sonarqube-auth-action@v1.2
         id: auth
       - name: SonarQube Scan
+        if: >-
+          github.actor != 'dependabot[bot]' &&
+          !startsWith(github.head_ref, 'changeset-release/')
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
           args: >
