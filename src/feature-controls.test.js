@@ -67,4 +67,17 @@ describe("FeatureControls", () => {
       error: "network down",
     });
   });
+  it("getFeature normalises a trailing slash on the broker url", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker/",
+    });
+
+    await featureControls.getFeature("example_number");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://broker/api/feature-control/EXAMPLE_NUMBER",
+    );
+  });
 });

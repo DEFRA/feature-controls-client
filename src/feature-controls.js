@@ -3,7 +3,7 @@ export class FeatureControls {
   #fetch;
 
   constructor({ brokerUrl, fetch = globalThis.fetch }) {
-    this.#baseUrl = brokerUrl;
+    this.#baseUrl = brokerUrl.replace(/\/+$/, "");
     this.#fetch = fetch;
   }
 
