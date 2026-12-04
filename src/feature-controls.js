@@ -8,6 +8,13 @@ export class FeatureControls {
   }
 
   async getFeature(name, defaultValue) {
+    if (/\s/.test(name)) {
+      return {
+        value: defaultValue,
+        scopes: [],
+        error: `feature-control ${name}: name must not contain spaces`,
+      };
+    }
     try {
       const res = await this.#fetch(
         `${this.#baseUrl}/api/feature-control/${name.toUpperCase()}`,

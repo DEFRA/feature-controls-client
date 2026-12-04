@@ -67,6 +67,20 @@ describe("FeatureControls", () => {
       error: "network down",
     });
   });
+
+  it("getFeature returns an error and does not call the broker when the name contains spaces", async () => {
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("show new thing", false);
+
+    expect(feature).toEqual({
+      value: false,
+      scopes: [],
+      error: "feature-control show new thing: name must not contain spaces",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("getFeature uppercases the feature name in the request", async () => {
     fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
 
