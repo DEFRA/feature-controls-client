@@ -1,9 +1,36 @@
+/**
+ * The result of a feature-control lookup.
+ *
+ * @typedef {object} FeatureResult
+ * @property {*} value - The feature's value, or the supplied default when the
+ *   feature is absent/inactive or the request failed.
+ * @property {string[]} scopes - The feature's scopes; empty when the default
+ *   is used.
+ * @property {string} [error] - Present only when the lookup did not succeed.
+ */
+
+/**
+ * Client for reading feature control values from the grants config broker.
+ *
+ * Values are cached in memory for `ttlMs`.
+ * Lookups fail soft: on a missing feature or a request failure
+ * the supplied default is returned rather than throwing.
+ */
 export class FeatureControls {
   #baseUrl;
   #ttlMs;
   #fetch;
   #cache;
 
+  /**
+   * @param {object} options
+   * @param {string} options.brokerUrl - Base URL of the grants config broker
+   *   (e.g. `http://localhost:3001`). A trailing slash is ignored.
+   * @param {number} [options.ttlMs=30000] - How long, in milliseconds, a
+   *   fetched value is cached before the next lookup re-fetches it.
+   * @param {typeof globalThis.fetch} [options.fetch=globalThis.fetch] - Fetch
+   *   implementation; injectable for testing.
+   */
   constructor({ brokerUrl, ttlMs = 30 * 1000, fetch = globalThis.fetch }) {
     this.#baseUrl = brokerUrl.replace(/\/+$/, "");
     this.#ttlMs = ttlMs;
@@ -11,6 +38,15 @@ export class FeatureControls {
     this.#cache = new Map();
   }
 
+  /**
+   * Look up a feature control by name.
+   *
+   * @param {string} name - Feature control name.
+   * @param {*} [defaultValue] - Value returned when the feature is absent,
+   *   inactive, or the request fails.
+   * @returns {Promise<FeatureResult>} The feature's value and scopes, plus an
+   *   `error` string when the lookup did not succeed.
+   */
   async getFeature(name, defaultValue) {
     if (/\s/.test(name)) {
       return {
@@ -33,6 +69,13 @@ export class FeatureControls {
     return result;
   }
 
+  /**
+   * Remove cached entries so the next lookup re-fetches.
+   *
+   * @param {string} [name] - Feature to invalidate (any case). Omit to clear
+   *   the entire cache.
+   * @returns {void}
+   */
   clear(name) {
     if (name === undefined) {
       this.#cache.clear();
