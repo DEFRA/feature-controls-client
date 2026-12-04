@@ -106,4 +106,63 @@ describe("FeatureControls", () => {
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
     );
   });
+
+  it("getFeature caches a feature and does not re-request it within the ttl", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: true, scopes: ["feature.example"] }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const first = await featureControls.getFeature("example_number");
+    const second = await featureControls.getFeature("example_number");
+
+    expect(second).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("getFeature caches a 404 result within the ttl", async () => {
+    fetchMock.mockResponseOnce("", { status: 404 });
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    await featureControls.getFeature("missing_thing", false);
+    await featureControls.getFeature("missing_thing", false);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("getFeature does not cache error results", async () => {
+    fetchMock.mockResponseOnce("", { status: 500 });
+    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const first = await featureControls.getFeature("example_number", false);
+    const second = await featureControls.getFeature("example_number", false);
+
+    expect(first.error).toBeDefined();
+    expect(second).toEqual({ value: true, scopes: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("getFeature re-requests a feature after the ttl expires", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockResponse(JSON.stringify({ value: true, scopes: [] }));
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+        ttlMs: 1000,
+      });
+
+      await featureControls.getFeature("example_number");
+      vi.advanceTimersByTime(1001);
+      await featureControls.getFeature("example_number");
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
