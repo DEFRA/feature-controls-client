@@ -9,6 +9,9 @@
  * @property {string} [error] - Present only when the lookup did not succeed.
  */
 
+const defaultTTLSeconds = 30;
+const NOT_FOUND = 404;
+
 /**
  * Client for reading feature control values from the grants config broker.
  *
@@ -31,8 +34,14 @@ export class FeatureControls {
    * @param {typeof globalThis.fetch} [options.fetch=globalThis.fetch] - Fetch
    *   implementation; injectable for testing.
    */
-  constructor({ brokerUrl, ttlMs = 30 * 1000, fetch = globalThis.fetch }) {
-    this.#baseUrl = brokerUrl.replace(/\/+$/, "");
+  constructor({
+    brokerUrl,
+    ttlMs = defaultTTLSeconds * 1000,
+    fetch = globalThis.fetch,
+  }) {
+    this.#baseUrl = brokerUrl.endsWith("/")
+      ? brokerUrl.slice(0, -1)
+      : brokerUrl;
     this.#ttlMs = ttlMs;
     this.#fetch = fetch;
     this.#cache = new Map();
@@ -89,7 +98,7 @@ export class FeatureControls {
       const res = await this.#fetch(
         `${this.#baseUrl}/api/feature-control/${featureName}`,
       );
-      if (res.status === 404) {
+      if (res.status === NOT_FOUND) {
         return { value: defaultValue, scopes: [] };
       }
       if (!res.ok) {
