@@ -259,4 +259,16 @@ describe("FeatureControls", () => {
     expect(outOfScope.value).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("getFeature defaults the broker url from the environment when none is given", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls();
+
+    await featureControls.getFeature("example_number");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://grants-config-broker.local.cdp-int.defra.cloud/api/feature-control/EXAMPLE_NUMBER",
+    );
+  });
 });

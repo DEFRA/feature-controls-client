@@ -9,6 +9,8 @@
  * @property {string} [error] - Present only when the lookup did not succeed.
  */
 
+import { defaultBrokerUrl } from "./config/config.js";
+
 const defaultTTLSeconds = 30;
 const NOT_FOUND = 404;
 
@@ -26,19 +28,20 @@ export class FeatureControls {
   #cache;
 
   /**
-   * @param {object} options
-   * @param {string} options.brokerUrl - Base URL of the grants config broker
-   *   (e.g. `http://localhost:3001`). A trailing slash is ignored.
+   * @param {object} [options]
+   * @param {string} [options.brokerUrl] - Base URL of the grants config broker.
+   *   Defaults to the broker on the corresponding CDP Environment
+   *   A trailing slash is ignored.
    * @param {number} [options.ttlMs=30000] - How long, in milliseconds, a
    *   fetched value is cached before the next lookup re-fetches it.
    * @param {typeof globalThis.fetch} [options.fetch=globalThis.fetch] - Fetch
    *   implementation; injectable for testing.
    */
   constructor({
-    brokerUrl,
+    brokerUrl = defaultBrokerUrl,
     ttlMs = defaultTTLSeconds * 1000,
     fetch = globalThis.fetch,
-  }) {
+  } = {}) {
     this.#baseUrl = brokerUrl.endsWith("/")
       ? brokerUrl.slice(0, -1)
       : brokerUrl;
