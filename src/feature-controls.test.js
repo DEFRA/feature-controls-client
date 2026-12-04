@@ -205,4 +205,58 @@ describe("FeatureControls", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
+
+  it("getFeature returns the value when the requested scope matches", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({
+        value: true,
+        scopes: ["service.my-service", "grant.x"],
+      }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("example_toggle", {
+      scope: "service.my-service",
+      defaultValue: false,
+    });
+
+    expect(feature.value).toBe(true);
+  });
+
+  it("getFeature returns the default when the requested scope does not match", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: true, scopes: ["grant.x"] }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("example_toggle", {
+      scope: "service.my-service",
+      defaultValue: false,
+    });
+
+    expect(feature).toEqual({ value: false, scopes: [] });
+  });
+
+  it("getFeature applies the scope per call against the cached value", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: true, scopes: ["grant.x"] }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const inScope = await featureControls.getFeature("example_toggle", {
+      scope: "grant.x",
+      defaultValue: false,
+    });
+    const outOfScope = await featureControls.getFeature("example_toggle", {
+      scope: "service.y",
+      defaultValue: false,
+    });
+
+    expect(inScope.value).toBe(true);
+    expect(outOfScope.value).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

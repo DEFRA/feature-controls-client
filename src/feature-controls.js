@@ -53,11 +53,14 @@ export class FeatureControls {
    * @param {string} name - Feature control name.
    * @param {object} [options] - Lookup options.
    * @param {*} [options.defaultValue] - Value returned when the feature is
-   *   absent, inactive, or the request fails.
+   *   absent, inactive, out of scope, or the request fails.
+   * @param {string} [options.scope] - When given, the value is only returned
+   *   if this scope is one of the feature's scopes; otherwise the default is
+   *   returned.
    * @returns {Promise<FeatureResult>} The feature's value and scopes, plus an
    *   `error` string when the lookup did not succeed.
    */
-  async getFeature(name, { defaultValue } = {}) {
+  async getFeature(name, { defaultValue, scope } = {}) {
     if (/\s/.test(name)) {
       return {
         value: defaultValue,
@@ -66,17 +69,19 @@ export class FeatureControls {
       };
     }
 
-    const featureName = name.toUpperCase();
-    const cached = this.#cache.get(featureName);
-    if (cached && Date.now() - cached.fetchedAt < this.#ttlMs) {
-      return cached.result;
+    const result = await this.#resolveFeature(name, defaultValue);
+
+    if (this.#filteredScopeNotPresent(result, scope)) {
+      return { value: defaultValue, scopes: [] };
     }
 
-    const result = await this.#fetchFeature(name, featureName, defaultValue);
-    if (!result.error) {
-      this.#cache.set(featureName, { result, fetchedAt: Date.now() });
-    }
     return result;
+  }
+
+  #filteredScopeNotPresent(result, scope) {
+    return (
+      !result.error && scope !== undefined && !result.scopes.includes(scope)
+    );
   }
 
   /**
@@ -92,6 +97,22 @@ export class FeatureControls {
     } else {
       this.#cache.delete(name.toUpperCase());
     }
+  }
+
+  async #resolveFeature(name, defaultValue) {
+    const featureName = name.toUpperCase();
+    const cached = this.#cache.get(featureName);
+    if (cached && Date.now() - cached.fetchedAt < this.#ttlMs) {
+      return cached.result;
+    }
+
+    const result = await this.#fetchFeature(name, featureName, defaultValue);
+
+    if (!result.error) {
+      this.#cache.set(featureName, { result, fetchedAt: Date.now() });
+    }
+
+    return result;
   }
 
   async #fetchFeature(name, featureName, defaultValue) {
