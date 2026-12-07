@@ -50,6 +50,7 @@
     "vitest-fetch-mock": "0.4.5"
   },
   "dependencies": {
+    "@aws-sdk/client-sqs": "3.1175.0",
     "@aws-sdk/client-sts": "3.1113.0",
     "convict": "6.2.5"
   },

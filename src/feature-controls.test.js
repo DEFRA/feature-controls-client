@@ -337,3 +337,142 @@ describe("FeatureControls authentication", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("FeatureControls pushed updates", () => {
+  // A fake listener factory that captures the onFeatureUpdate handler so a
+  // test can simulate a pushed event, and records start/stop calls.
+  const fakeListenerFactory = () => {
+    const calls = { start: 0, stop: 0 };
+    let onFeatureUpdate;
+    const createListener = (options) => {
+      onFeatureUpdate = options.onFeatureUpdate;
+      return {
+        start: () => {
+          calls.start += 1;
+          return true;
+        },
+        stop: async () => {
+          calls.stop += 1;
+        },
+      };
+    };
+    return { createListener, calls, emit: (event) => onFeatureUpdate(event) };
+  };
+
+  it("a pushed event populates the cache so getFeature returns it without calling the broker", async () => {
+    const listener = fakeListenerFactory();
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      queueUrl: "http://sqs/queue",
+      useQueue: false,
+      createListener: listener.createListener,
+    });
+
+    listener.emit({
+      name: "show-new-thing",
+      value: true,
+      scopes: ["feature.show-new-thing"],
+    });
+
+    const feature = await featureControls.getFeature("show-new-thing");
+
+    expect(feature).toEqual({
+      value: true,
+      scopes: ["feature.show-new-thing"],
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("a pushed event with no scopes defaults scopes to an empty array", async () => {
+    const listener = fakeListenerFactory();
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      queueUrl: "http://sqs/queue",
+      useQueue: false,
+      createListener: listener.createListener,
+    });
+
+    listener.emit({ name: "show-new-thing", value: false });
+
+    const feature = await featureControls.getFeature("show-new-thing");
+
+    expect(feature).toEqual({ value: false, scopes: [] });
+  });
+
+  it("a pushed value is re-fetched from the broker once the ttl expires", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockResponse(JSON.stringify({ value: false, scopes: [] }));
+      const listener = fakeListenerFactory();
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+        queueUrl: "http://sqs/queue",
+        useQueue: false,
+        ttlMs: 1000,
+        createListener: listener.createListener,
+      });
+
+      listener.emit({ name: "example_toggle", value: true, scopes: [] });
+
+      const pushed = await featureControls.getFeature("example_toggle");
+      vi.advanceTimersByTime(1001);
+      const refetched = await featureControls.getFeature("example_toggle");
+
+      expect(pushed.value).toBe(true);
+      expect(refetched.value).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("auto-starts the listener when useQueue is true and a queue url is set", () => {
+    const listener = fakeListenerFactory();
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      queueUrl: "http://sqs/queue",
+      createListener: listener.createListener,
+    });
+
+    expect(featureControls).toBeInstanceOf(FeatureControls);
+    expect(listener.calls.start).toBe(1);
+  });
+
+  it("does not auto-start the listener when useQueue is false", () => {
+    const listener = fakeListenerFactory();
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      queueUrl: "http://sqs/queue",
+      useQueue: false,
+      createListener: listener.createListener,
+    });
+
+    expect(featureControls).toBeInstanceOf(FeatureControls);
+    expect(listener.calls.start).toBe(0);
+  });
+
+  it("start() and stop() delegate to the listener", async () => {
+    const listener = fakeListenerFactory();
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      queueUrl: "http://sqs/queue",
+      useQueue: false,
+      createListener: listener.createListener,
+    });
+
+    featureControls.start();
+    await featureControls.stop();
+
+    expect(listener.calls.start).toBe(1);
+    expect(listener.calls.stop).toBe(1);
+  });
+
+  it("start() is a no-op returning false when no queue url is configured", async () => {
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    expect(featureControls.start()).toBe(false);
+    await expect(featureControls.stop()).resolves.toBeUndefined();
+  });
+});
