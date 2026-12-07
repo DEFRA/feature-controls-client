@@ -49,6 +49,12 @@ Refer to the [contributing documentation](CONTRIBUTING.md).
 
 ## Environment Variables
 
+| Variable                              | Default                | Description                                                                       |
+| ------------------------------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `ENVIRONMENT`                         | `local`                | CDP environment. `local` targets `http://localhost:3001` and sends no auth token. |
+| `BACKEND_SERVICE_AUTH_AUDIENCE`       | `grants-config-broker` | JWT audience requested when minting the broker service token.                     |
+| `BACKEND_SERVICE_AUTH_TOKEN_DURATION` | `60`                   | Minted token lifetime in seconds (max 900).                                       |
+
 ## License
 
 THIS INFORMATION IS LICENSED UNDER THE CONDITIONS OF THE OPEN GOVERNMENT LICENCE found at:
