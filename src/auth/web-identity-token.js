@@ -8,17 +8,17 @@ const tokenDuration = config.get("serviceAuth.tokenDuration");
 /**
  * Mint a service-to-service web identity token for the config broker.
  *
- * @param {import("@aws-sdk/client-sts").STSClient} stsClient
+ * @param {import("@aws-sdk/client-sts").STSClient} stsProviderClient
  * @returns {Promise<string>} The signed web identity token.
  */
-export async function generateToken(stsClient) {
+export async function generateToken(stsProviderClient) {
   const command = new GetWebIdentityTokenCommand({
     SigningAlgorithm: "RS256",
     Audience: [audience],
     DurationSeconds: tokenDuration,
   });
 
-  const { WebIdentityToken } = await stsClient.send(command);
+  const { WebIdentityToken } = await stsProviderClient.send(command);
   return WebIdentityToken;
 }
 
