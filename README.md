@@ -10,11 +10,50 @@ NPM module for allowing easy use of the grants feature controls system
 npm install --save @defra/feature-controls-client
 ```
 
+### Reading a feature
+
+```js
+import { FeatureControls } from "@defra/feature-controls-client";
+
+const featureControls = new FeatureControls();
+
+const { value } = await featureControls.getFeature("my_feature", {
+  defaultValue: false,
+});
+```
+
+Lookups fail soft: on a missing feature, a request failure, or a failure to
+mint an auth token, the supplied `defaultValue` is returned rather than
+throwing.
+
+### Authentication
+
+The broker requires a service-to-service bearer token in every deployed
+environment. By default the client mints a CDP web identity token itself (via
+STS) and attaches it as `Authorization: Bearer <token>` — consumers do not need
+to wire anything up. Running locally (`ENVIRONMENT=local`) no token is minted
+and no header is sent, matching the broker's local auth bypass.
+
+To mint the token yourself, pass a `getToken` provider; the client still owns
+the `Authorization` header. Return `null` to send no header.
+
+```js
+const featureControls = new FeatureControls({
+  getToken: async () => myToken, // or null to omit the header
+});
+```
+
 ## Making changes
 
 Refer to the [contributing documentation](CONTRIBUTING.md).
 
 ## Environment Variables
+
+| Variable                              | Default                | Description                                                                       |
+| ------------------------------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `ENVIRONMENT`                         | `local`                | CDP environment. `local` targets `http://localhost:3001` and sends no auth token. |
+| `BACKEND_SERVICE_AUTH_AUDIENCE`       | `grants-config-broker` | JWT audience requested when minting the broker service token.                     |
+| `BACKEND_SERVICE_AUTH_TOKEN_DURATION` | `60`                   | Minted token lifetime in seconds (max 900).                                       |
 
 ## License
 
