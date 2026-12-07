@@ -9,6 +9,7 @@
  * @property {string} [error] - Present only when the lookup did not succeed.
  */
 
+import { defaultTokenProvider } from "./auth/web-identity-token.js";
 import { defaultBrokerUrl } from "./config/config.js";
 
 const defaultTTLSeconds = 30;
@@ -25,6 +26,7 @@ export class FeatureControls {
   #baseUrl;
   #ttlMs;
   #fetch;
+  #getToken;
   #cache;
 
   /**
@@ -36,17 +38,23 @@ export class FeatureControls {
    *   fetched value is cached before the next lookup re-fetches it.
    * @param {typeof globalThis.fetch} [options.fetch=globalThis.fetch] - Fetch
    *   implementation; injectable for testing.
+   * @param {() => Promise<string|null>} [options.getToken] - Provides the
+   *   service-to-service bearer token attached to each broker request. Defaults
+   *   to minting a CDP web identity token (and sending none when running
+   *   locally). Return null to omit the Authorization header.
    */
   constructor({
     brokerUrl = defaultBrokerUrl,
     ttlMs = defaultTTLSeconds * 1000,
     fetch = globalThis.fetch,
+    getToken = defaultTokenProvider,
   } = {}) {
     this.#baseUrl = brokerUrl.endsWith("/")
       ? brokerUrl.slice(0, -1)
       : brokerUrl;
     this.#ttlMs = ttlMs;
     this.#fetch = fetch;
+    this.#getToken = getToken;
     this.#cache = new Map();
   }
 
@@ -118,10 +126,16 @@ export class FeatureControls {
     return result;
   }
 
+  async #authOptions() {
+    const token = await this.#getToken();
+    return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+  }
+
   async #fetchFeature(name, featureName, defaultValue) {
     try {
       const res = await this.#fetch(
         `${this.#baseUrl}/api/feature-control/${featureName}`,
+        await this.#authOptions(),
       );
       if (res.status === NOT_FOUND) {
         return { value: defaultValue, scopes: [] };

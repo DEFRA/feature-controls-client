@@ -98,6 +98,7 @@ describe("FeatureControls", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
+      {},
     );
   });
 
@@ -112,6 +113,7 @@ describe("FeatureControls", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
+      {},
     );
   });
 
@@ -269,6 +271,69 @@ describe("FeatureControls", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:3001/api/feature-control/EXAMPLE_NUMBER",
+      {},
     );
+  });
+});
+
+describe("FeatureControls authentication", () => {
+  const okResponse = () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({ value: true, scopes: [] }),
+  });
+
+  it("sends a bearer Authorization header from the token provider", async () => {
+    const fetch = vi.fn().mockResolvedValue(okResponse());
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      fetch,
+      getToken: async () => "service-token",
+    });
+
+    await featureControls.getFeature("example_number");
+
+    expect(fetch).toHaveBeenCalledWith(
+      "http://broker/api/feature-control/EXAMPLE_NUMBER",
+      { headers: { Authorization: "Bearer service-token" } },
+    );
+  });
+
+  it("omits the Authorization header when the token provider yields null", async () => {
+    const fetch = vi.fn().mockResolvedValue(okResponse());
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      fetch,
+      getToken: async () => null,
+    });
+
+    await featureControls.getFeature("example_number");
+
+    expect(fetch).toHaveBeenCalledWith(
+      "http://broker/api/feature-control/EXAMPLE_NUMBER",
+      {},
+    );
+  });
+
+  it("fails soft when the token provider throws", async () => {
+    const fetch = vi.fn().mockResolvedValue(okResponse());
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      fetch,
+      getToken: async () => {
+        throw new Error("sts unavailable");
+      },
+    });
+
+    const feature = await featureControls.getFeature("example_number", {
+      defaultValue: false,
+    });
+
+    expect(feature).toEqual({
+      value: false,
+      scopes: [],
+      error: "sts unavailable",
+    });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

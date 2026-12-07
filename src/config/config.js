@@ -16,6 +16,20 @@ export const config = convict({
     default: "local",
     env: "ENVIRONMENT",
   },
+  serviceAuth: {
+    audience: {
+      doc: "JWT audience sent in the broker service-to-service token request",
+      format: String,
+      default: "grants-config-broker",
+      env: "BACKEND_SERVICE_AUTH_AUDIENCE",
+    },
+    tokenDuration: {
+      doc: "Token lifetime in seconds (max 900)",
+      format: Number,
+      default: 60,
+      env: "BACKEND_SERVICE_AUTH_TOKEN_DURATION",
+    },
+  },
 });
 
 config.validate({ allowed: "strict" });
