@@ -18,6 +18,9 @@
   "author": "Defra Grants Platform Experience Team",
   "type": "module",
   "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
   "scripts": {
     "prepare": "husky",
     "github:release": "npm run publish:changed && npx cdp-github-release @defra/feature-controls-client",
