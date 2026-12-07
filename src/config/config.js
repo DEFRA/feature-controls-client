@@ -44,14 +44,13 @@ export const config = convict({
       default: null,
       env: "AWS_ENDPOINT_URL",
     },
-  },
-  featureControls: {
-    queueUrl: {
-      doc: "URL of the SQS queue carrying feature-control update events. When set, the client listens for pushed updates.",
-      format: String,
-      nullable: true,
-      default: null,
-      env: "FEATURE_CONTROLS_SQS",
+    sqs: {
+      featuresQueueUrl: {
+        doc: "URL of the SQS queue to receive new features updates from",
+        format: String,
+        default: "#",
+        env: "FEATURES_QUEUE_URL",
+      },
     },
   },
 });
@@ -69,4 +68,4 @@ export const defaultRegion = config.get("aws.region");
 
 export const defaultAwsEndpointUrl = config.get("aws.endpointUrl");
 
-export const defaultQueueUrl = config.get("featureControls.queueUrl");
+export const defaultQueueUrl = config.get("aws.sqs.featuresQueueUrl");

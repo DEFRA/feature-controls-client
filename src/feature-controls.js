@@ -55,8 +55,8 @@ export class FeatureControls {
    *   to minting a CDP web identity token (and sending none when running
    *   locally). Return null to omit the Authorization header.
    * @param {string} [options.queueUrl] - SQS queue URL carrying feature-control
-   *   update events. Defaults to the `FEATURE_CONTROLS_SQS` env var. When
-   *   absent, the client is pull-only.
+   *   update events. Defaults to the `FEATURES_QUEUE_URL` env var. When absent
+   *   or set to the `"#"` placeholder, the client is pull-only.
    * @param {string} [options.region] - AWS region for the SQS listener.
    * @param {string} [options.awsEndpointUrl] - AWS endpoint (LocalStack).
    * @param {boolean} [options.useQueue=true] - When true and a queue URL is
@@ -83,7 +83,7 @@ export class FeatureControls {
     this.#getToken = getToken;
     this.#cache = new Map();
 
-    if (queueUrl) {
+    if (queueUrl && queueUrl !== "#") {
       this.#listener = createListener({
         queueUrl,
         region,

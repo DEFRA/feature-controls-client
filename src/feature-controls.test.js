@@ -475,4 +475,16 @@ describe("FeatureControls pushed updates", () => {
     expect(featureControls.start()).toBe(false);
     await expect(featureControls.stop()).resolves.toBeUndefined();
   });
+
+  it("treats the '#' placeholder queue url as no queue", async () => {
+    const listener = fakeListenerFactory();
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      queueUrl: "#",
+      createListener: listener.createListener,
+    });
+
+    expect(listener.calls.start).toBe(0);
+    expect(featureControls.start()).toBe(false);
+  });
 });

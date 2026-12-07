@@ -43,20 +43,20 @@ describe("config", () => {
     vi.unstubAllEnvs();
   });
 
-  it("reads the queue URL from FEATURE_CONTROLS_SQS", async () => {
-    vi.stubEnv("FEATURE_CONTROLS_SQS", "http://sqs/queue");
+  it("reads the queue URL from FEATURES_QUEUE_URL", async () => {
+    vi.stubEnv("FEATURES_QUEUE_URL", "http://sqs/queue");
 
     const { defaultQueueUrl } = await importConfig();
 
     expect(defaultQueueUrl).toBe("http://sqs/queue");
   });
 
-  it("defaults the queue URL to null when FEATURE_CONTROLS_SQS is unset", async () => {
-    vi.stubEnv("FEATURE_CONTROLS_SQS", undefined);
+  it("defaults the queue URL to the '#' placeholder when FEATURES_QUEUE_URL is unset", async () => {
+    vi.stubEnv("FEATURES_QUEUE_URL", undefined);
 
     const { defaultQueueUrl } = await importConfig();
 
-    expect(defaultQueueUrl).toBeNull();
+    expect(defaultQueueUrl).toBe("#");
   });
 
   it("reads the AWS region and endpoint from the environment", async () => {
