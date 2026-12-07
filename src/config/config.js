@@ -20,4 +20,9 @@ export const config = convict({
 
 config.validate({ allowed: "strict" });
 
-export const defaultBrokerUrl = `https://grants-config-broker.${config.get("cdpEnvironment")}.cdp-int.defra.cloud`;
+const cdpEnvironment = config.get("cdpEnvironment");
+
+export const defaultBrokerUrl =
+  cdpEnvironment === "local"
+    ? "http://localhost:3001"
+    : `https://grants-config-broker.${cdpEnvironment}.cdp-int.defra.cloud`;

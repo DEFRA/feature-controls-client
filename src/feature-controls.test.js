@@ -268,7 +268,7 @@ describe("FeatureControls", () => {
     await featureControls.getFeature("example_number");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://grants-config-broker.local.cdp-int.defra.cloud/api/feature-control/EXAMPLE_NUMBER",
+      "http://localhost:3001/api/feature-control/EXAMPLE_NUMBER",
     );
   });
 });
