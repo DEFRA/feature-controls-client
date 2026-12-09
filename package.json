@@ -1,6 +1,6 @@
 {
   "name": "@defra/feature-controls-client",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "license": "OGL-UK-3.0",
   "description": "Library to simplify the use of grants-config-feature-controls",
   "engines": {
