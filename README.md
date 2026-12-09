@@ -33,7 +33,7 @@ provide one based on the data type you expect.
 You can pass a scope in the options to getFeature. In which case the results will be filtered, based on the flag having that scope or not. If the
 scope is not present, then the default value will be returned.
 
-The constructor supports options to customise working with feature controls on local environments etc,  . however you should not need to modify anything for basic integration with feature controls.
+The constructor supports options to customise working with feature controls on local environments etc, . however you should not need to modify anything for basic integration with feature controls.
 
 There is caching of the calls, default to 30 seconds, to avoid unnecessary calls.
 
