@@ -4,11 +4,14 @@ NPM module for allowing easy use of the grants feature controls system
 
 ## Usage
 
-### Installations
+### Installation
 
 ```
 npm install --save @defra/feature-controls-client
 ```
+
+You will need to inform as well the Platform Experience team as well, so your
+service is added to the allowlist for the broker endpoints.
 
 ### Reading a feature
 
@@ -24,7 +27,17 @@ const { value } = await featureControls.getFeature("my_feature", {
 
 Lookups fail soft: on a missing feature, a request failure, or a failure to
 mint an auth token, the supplied `defaultValue` is returned rather than
-throwing.
+throwing. A missing defaultValue will become `undefined`, but you should
+provide it based on the data type you expect.
+
+You can pass scope as well on the options to getFeature. In which case it
+will filter the results based on the flag having that scope or not. If the
+scope is not present, it will return the default value.
+
+There are options on the constructor. But you should not need to modify
+anything for basic work.
+
+There is caching of the calls, default to 30 seconds, to avoid unnecessary calls.
 
 ### Authentication
 
@@ -42,6 +55,9 @@ const featureControls = new FeatureControls({
   getToken: async () => myToken, // or null to omit the header
 });
 ```
+
+If your service is not yet in the allow list, it will return the default value,
+alongside a 401 error.
 
 ## Making changes
 
