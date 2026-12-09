@@ -83,9 +83,9 @@ export class FeatureControlListener {
     while (this.#isRunning) {
       try {
         const messages = await this.#receiveMessages();
-        for (const message of messages) {
-          await this.#handleMessage(message);
-        }
+        await Promise.all(
+          messages.map((message) => this.#handleMessage(message)),
+        );
       } catch {
         await delay(this.#timeoutOnErrorMs);
       }
