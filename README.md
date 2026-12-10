@@ -54,7 +54,6 @@ const featureControls = new FeatureControls({
 });
 ```
 
-
 If your service is not yet in the allow list, it will return the default value,
 alongside a 401 error.
 
