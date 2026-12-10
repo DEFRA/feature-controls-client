@@ -246,16 +246,16 @@ export class FeatureControls {
 
   #applyEvent({ name, value, scopes }) {
     const featureName = name.toUpperCase();
-    this.#cache.set(featureName, {
-      result: { value, scopes: scopes ?? [] },
-      fetchedAt: Date.now(),
-    });
-    this.#applyValue(featureName, value);
+    this.#applyValue(featureName, { value, scopes: scopes ?? [] });
   }
 
-  #applyValue(featureName, value) {
-    this.#applyToConfig(featureName, value);
-    this.#runOnChange(featureName, value);
+  #applyValue(featureName, result) {
+    if (result.error) {
+      return;
+    }
+    this.#cache.set(featureName, { result, fetchedAt: Date.now() });
+    this.#applyToConfig(featureName, result.value);
+    this.#runOnChange(featureName, result.value);
   }
 
   #applyToConfig(featureName, value) {
@@ -345,10 +345,7 @@ export class FeatureControls {
 
     const result = await this.#fetchFeature(name, featureName, defaultValue);
 
-    if (!result.error) {
-      this.#cache.set(featureName, { result, fetchedAt: Date.now() });
-      this.#applyValue(featureName, result.value);
-    }
+    this.#applyValue(featureName, result);
 
     return result;
   }
