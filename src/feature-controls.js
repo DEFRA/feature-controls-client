@@ -74,6 +74,20 @@ function buildOnChangeHooks(featureSetup) {
 }
 
 /**
+ * Build a fail-soft lookup result: the supplied value with no scopes, and an
+ * `error` only when one is given.
+ *
+ * @param {*} value - The value to return (usually the caller's default).
+ * @param {string} [error] - The failure reason, when the lookup did not succeed.
+ * @returns {FeatureResult}
+ */
+function fallbackResult(value, error) {
+  return error === undefined
+    ? { value, scopes: [] }
+    : { value, scopes: [], error };
+}
+
+/**
  * Client for reading feature control values from the grants config broker.
  *
  * Values are cached in memory for `ttlMs`.
@@ -299,17 +313,16 @@ export class FeatureControls {
    */
   async getFeature(name, { defaultValue, scope } = {}) {
     if (/\s/.test(name)) {
-      return {
-        value: defaultValue,
-        scopes: [],
-        error: `feature-control ${name}: name must not contain spaces`,
-      };
+      return fallbackResult(
+        defaultValue,
+        `feature-control ${name}: name must not contain spaces`,
+      );
     }
 
     const result = await this.#resolveFeature(name, defaultValue);
 
     if (this.#filteredScopeNotPresent(result, scope)) {
-      return { value: defaultValue, scopes: [] };
+      return fallbackResult(defaultValue);
     }
 
     return result;
@@ -362,19 +375,18 @@ export class FeatureControls {
         await this.#authOptions(),
       );
       if (res.status === NOT_FOUND) {
-        return { value: defaultValue, scopes: [] };
+        return fallbackResult(defaultValue);
       }
       if (!res.ok) {
-        return {
-          value: defaultValue,
-          scopes: [],
-          error: `feature-control ${name}: HTTP ${res.status}`,
-        };
+        return fallbackResult(
+          defaultValue,
+          `feature-control ${name}: HTTP ${res.status}`,
+        );
       }
       const { value, scopes } = await res.json();
       return { value, scopes };
     } catch (err) {
-      return { value: defaultValue, scopes: [], error: err.message };
+      return fallbackResult(defaultValue, err.message);
     }
   }
 }
