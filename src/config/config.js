@@ -30,6 +30,29 @@ export const config = convict({
       env: "BACKEND_SERVICE_AUTH_TOKEN_DURATION",
     },
   },
+  aws: {
+    region: {
+      doc: "AWS region used for the SQS feature-control listener",
+      format: String,
+      default: "eu-west-2",
+      env: "AWS_REGION",
+    },
+    endpointUrl: {
+      doc: "AWS endpoint URL, used to point at LocalStack in development",
+      format: String,
+      nullable: true,
+      default: null,
+      env: "AWS_ENDPOINT_URL",
+    },
+    sqs: {
+      featuresQueueUrl: {
+        doc: "URL of the SQS queue to receive new features updates from",
+        format: String,
+        default: "#",
+        env: "FEATURES_QUEUE_URL",
+      },
+    },
+  },
 });
 
 config.validate({ allowed: "strict" });
@@ -40,3 +63,9 @@ export const defaultBrokerUrl =
   cdpEnvironment === "local"
     ? "http://localhost:3001"
     : `https://grants-config-broker.${cdpEnvironment}.cdp-int.defra.cloud`;
+
+export const defaultRegion = config.get("aws.region");
+
+export const defaultAwsEndpointUrl = config.get("aws.endpointUrl");
+
+export const defaultQueueUrl = config.get("aws.sqs.featuresQueueUrl");

@@ -10,7 +10,13 @@
  */
 
 import { defaultTokenProvider } from "./auth/web-identity-token.js";
-import { defaultBrokerUrl } from "./config/config.js";
+import {
+  defaultAwsEndpointUrl,
+  defaultBrokerUrl,
+  defaultQueueUrl,
+  defaultRegion,
+} from "./config/config.js";
+import { FeatureControlListener } from "./feature-control-listener.js";
 
 const defaultTTLSeconds = 30;
 const NOT_FOUND = 404;
@@ -21,6 +27,11 @@ const NOT_FOUND = 404;
  * Values are cached in memory for `ttlMs`.
  * Lookups fail soft: on a missing feature or a request failure
  * the supplied default is returned rather than throwing.
+ *
+ * When a queue URL is configured (via the `FEATURE_CONTROLS_SQS` environment
+ * variable or the `queueUrl` option), the client also listens for pushed
+ * feature-control update events and refreshes the cached value, so reads stay
+ * current between TTL-driven re-fetches.
  */
 export class FeatureControls {
   #baseUrl;
@@ -28,6 +39,7 @@ export class FeatureControls {
   #fetch;
   #getToken;
   #cache;
+  #listener;
 
   /**
    * @param {object} [options]
@@ -42,12 +54,26 @@ export class FeatureControls {
    *   service-to-service bearer token attached to each broker request. Defaults
    *   to minting a CDP web identity token (and sending none when running
    *   locally). Return null to omit the Authorization header.
+   * @param {string} [options.queueUrl] - SQS queue URL carrying feature-control
+   *   update events. Defaults to the `FEATURES_QUEUE_URL` env var. When absent
+   *   or set to the `"#"` placeholder, the client is pull-only.
+   * @param {string} [options.region] - AWS region for the SQS listener.
+   * @param {string} [options.awsEndpointUrl] - AWS endpoint (LocalStack).
+   * @param {boolean} [options.useQueue=true] - When true and a queue URL is
+   *   set, start listening for pushed updates on construction.
+   * @param {(options: object) => {start: () => boolean, stop: () => Promise<void>}} [options.createListener]
+   *   - Factory for the queue listener; injectable for testing.
    */
   constructor({
     brokerUrl = defaultBrokerUrl,
     ttlMs = defaultTTLSeconds * 1000,
     fetch = globalThis.fetch,
     getToken = defaultTokenProvider,
+    queueUrl = defaultQueueUrl,
+    region = defaultRegion,
+    awsEndpointUrl = defaultAwsEndpointUrl,
+    useQueue = true,
+    createListener = (options) => new FeatureControlListener(options),
   } = {}) {
     this.#baseUrl = brokerUrl.endsWith("/")
       ? brokerUrl.slice(0, -1)
@@ -56,6 +82,46 @@ export class FeatureControls {
     this.#fetch = fetch;
     this.#getToken = getToken;
     this.#cache = new Map();
+
+    if (queueUrl && queueUrl !== "#") {
+      this.#listener = createListener({
+        queueUrl,
+        region,
+        awsEndpointUrl,
+        onFeatureUpdate: (event) => this.#applyEvent(event),
+      });
+      if (useQueue) {
+        this.#listener.start();
+      }
+    }
+  }
+
+  /**
+   * Start listening for pushed feature-control updates.
+   *
+   * @returns {boolean} Whether listening was started; false when no queue URL
+   *   is configured.
+   */
+  start() {
+    return this.#listener ? this.#listener.start() : false;
+  }
+
+  /**
+   * Stop listening for pushed feature-control updates.
+   *
+   * @returns {Promise<void>}
+   */
+  async stop() {
+    if (this.#listener) {
+      await this.#listener.stop();
+    }
+  }
+
+  #applyEvent({ name, value, scopes }) {
+    this.#cache.set(name.toUpperCase(), {
+      result: { value, scopes: scopes ?? [] },
+      fetchedAt: Date.now(),
+    });
   }
 
   /**

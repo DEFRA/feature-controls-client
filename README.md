@@ -57,6 +57,24 @@ const featureControls = new FeatureControls({
 If your service is not yet in the allow list, it will return the default value,
 alongside a 401 error.
 
+### Listening for pushed updates
+
+Besides the pull-based `getFeature`, the client can subscribe to feature-control
+update events on an SQS queue and refresh its cached values as they change. Set
+`FEATURES_QUEUE_URL` (the queue must use SNS raw message delivery), and the
+client starts listening automatically on construction. The queue carries only
+value updates and reactivations; expiries are corrected by the cache TTL.
+
+```js
+// Listens automatically when FEATURES_QUEUE_URL is set.
+const featureControls = new FeatureControls();
+
+// Opt out of auto-start and control the lifecycle yourself.
+const manual = new FeatureControls({ useQueue: false });
+manual.start();
+await manual.stop(); // on shutdown
+```
+
 ## Making changes
 
 Refer to the [contributing documentation](CONTRIBUTING.md).
@@ -68,6 +86,9 @@ Refer to the [contributing documentation](CONTRIBUTING.md).
 | `ENVIRONMENT`                         | `local`                | CDP environment. `local` targets `http://localhost:3001` and sends no auth token. |
 | `BACKEND_SERVICE_AUTH_AUDIENCE`       | `grants-config-broker` | JWT audience requested when minting the broker service token.                     |
 | `BACKEND_SERVICE_AUTH_TOKEN_DURATION` | `60`                   | Minted token lifetime in seconds (max 900).                                       |
+| `FEATURES_QUEUE_URL`                  | `#`                    | SQS queue URL for pushed feature-control updates. `#` (the default) disables it.  |
+| `AWS_REGION`                          | `eu-west-2`            | AWS region for the SQS listener.                                                  |
+| `AWS_ENDPOINT_URL`                    | _(unset)_              | AWS endpoint override, used to point the SQS listener at LocalStack.              |
 
 ## License
 
