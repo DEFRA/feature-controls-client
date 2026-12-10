@@ -31,13 +31,15 @@ const NOT_FOUND = 404;
  * @returns {Map<string, string>}
  */
 function buildConfigBindings(configObject, featureSetup) {
-  const entries = Object.entries(featureSetup);
+  const entries = Object.entries(featureSetup).filter(
+    ([, setup]) => setup?.configPath !== undefined,
+  );
   if (entries.length === 0) {
     return new Map();
   }
   if (!configObject) {
     throw new Error(
-      "feature-controls: featureSetup was given without a configObject",
+      "feature-controls: featureSetup has a configPath but no configObject was given",
     );
   }
 

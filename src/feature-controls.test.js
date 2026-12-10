@@ -630,7 +630,7 @@ describe("FeatureControls config binding", () => {
     ).toThrow(/does\.not\.exist/);
   });
 
-  it("throws at construction when featureSetup is given without a configObject", () => {
+  it("throws at construction when featureSetup has a configPath but no configObject", () => {
     expect(
       () =>
         new FeatureControls({
@@ -638,6 +638,16 @@ describe("FeatureControls config binding", () => {
           featureSetup: { LOG_LEVEL_FLAG: { configPath: "log.level" } },
         }),
     ).toThrow();
+  });
+
+  it("does not throw without a configObject when no entry has a configPath", () => {
+    expect(
+      () =>
+        new FeatureControls({
+          brokerUrl: "http://broker",
+          featureSetup: { SOME_FLAG: {} },
+        }),
+    ).not.toThrow();
   });
 
   it("works normally when no config binding is configured", async () => {
