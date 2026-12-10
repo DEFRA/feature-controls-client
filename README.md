@@ -75,6 +75,43 @@ manual.start();
 await manual.stop(); // on shutdown
 ```
 
+### Binding feature controls to a convict config
+
+If your service holds its settings in a [convict](https://github.com/mozilla/node-convict)
+config, you can map feature controls onto config entries. Pass your `config`
+instance as `configObject` and a `configVariables` map of flag name to the
+dotted convict path it drives:
+
+```js
+import { config } from "./config.js";
+
+const featureControls = new FeatureControls({
+  configObject: config,
+  configVariables: {
+    MY_LOG_LEVEL_FLAG: "log.level",
+    MY_PORT_FLAG: "port",
+  },
+});
+```
+
+A mapped config entry is updated whenever the client learns a new value for its
+flag — both when a value is fetched via `getFeature` and when a pushed update
+arrives on the queue. The client calls `config.set(path, value)` and
+re-validates the config; a value that fails validation is discarded and the
+previous value is kept, so a bad flag can never leave the config invalid. Every
+path must exist in the config schema, otherwise the constructor throws.
+
+Notes:
+
+- Updates only reach code that reads `config.get(path)` fresh each time;
+  anything that read the value once at startup will not see later changes.
+- If a path is also driven by an environment variable, the env var is used at
+  startup and the flag will change it after.
+- A `getFeature` call for an absent flag resolves to its `defaultValue`, and
+  that default is written to the config entry, so pass the current config value
+  (`config.get(path)`) as the default when you want an absent flag to leave the
+  entry unchanged.
+
 ## Making changes
 
 Refer to the [contributing documentation](CONTRIBUTING.md).

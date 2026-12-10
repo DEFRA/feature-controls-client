@@ -1,3 +1,4 @@
+import convict from "convict";
 import { FeatureControls } from "./feature-controls.js";
 
 describe("FeatureControls", () => {
@@ -486,5 +487,166 @@ describe("FeatureControls pushed updates", () => {
 
     expect(listener.calls.start).toBe(0);
     expect(featureControls.start()).toBe(false);
+  });
+});
+
+describe("FeatureControls config binding", () => {
+  const makeConfig = () =>
+    convict({
+      log: {
+        level: {
+          doc: "Logging level",
+          format: ["info", "debug", "trace"],
+          default: "info",
+          env: "LOG_LEVEL",
+        },
+      },
+      port: {
+        doc: "The port to bind",
+        format: "port",
+        default: 3001,
+        env: "PORT",
+      },
+    });
+
+  // Captures the onFeatureUpdate handler so a test can simulate a pushed event.
+  const listenerFactory = () => {
+    let onFeatureUpdate;
+    const createListener = (options) => {
+      onFeatureUpdate = options.onFeatureUpdate;
+      return { start: () => true, stop: async () => {} };
+    };
+    return { createListener, emit: (event) => onFeatureUpdate(event) };
+  };
+
+  const build = (configObject, configVariables, listener) =>
+    new FeatureControls({
+      brokerUrl: "http://broker",
+      queueUrl: "http://sqs/queue",
+      useQueue: false,
+      createListener: listener.createListener,
+      configObject,
+      configVariables,
+    });
+
+  it("a pushed event updates the mapped convict config entry", () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    build(config, { LOG_LEVEL_FLAG: "log.level" }, listener);
+
+    listener.emit({ name: "LOG_LEVEL_FLAG", value: "debug", scopes: [] });
+
+    expect(config.get("log.level")).toBe("debug");
+  });
+
+  it("matches the mapped flag case-insensitively", () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    build(config, { LOG_LEVEL_FLAG: "log.level" }, listener);
+
+    listener.emit({ name: "log_level_flag", value: "trace", scopes: [] });
+
+    expect(config.get("log.level")).toBe("trace");
+  });
+
+  it("leaves the config untouched for an unmapped flag", () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    build(config, { LOG_LEVEL_FLAG: "log.level" }, listener);
+
+    listener.emit({ name: "SOMETHING_ELSE", value: "debug", scopes: [] });
+
+    expect(config.get("log.level")).toBe("info");
+  });
+
+  it("keeps the previous value when the pushed value is invalid for the entry", () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    build(config, { PORT_FLAG: "port" }, listener);
+
+    listener.emit({ name: "PORT_FLAG", value: "not-a-port", scopes: [] });
+
+    expect(config.get("port")).toBe(3001);
+  });
+
+  it("a fetched value updates the mapped convict config entry", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: "debug", scopes: [] }));
+    const config = makeConfig();
+    const listener = listenerFactory();
+    const featureControls = build(
+      config,
+      { LOG_LEVEL_FLAG: "log.level" },
+      listener,
+    );
+
+    await featureControls.getFeature("LOG_LEVEL_FLAG");
+
+    expect(config.get("log.level")).toBe("debug");
+  });
+
+  it("leaves the config untouched when a fetch fails", async () => {
+    fetchMock.mockResponseOnce("", { status: 500 });
+    const config = makeConfig();
+    const listener = listenerFactory();
+    const featureControls = build(
+      config,
+      { LOG_LEVEL_FLAG: "log.level" },
+      listener,
+    );
+
+    await featureControls.getFeature("LOG_LEVEL_FLAG", {
+      defaultValue: "trace",
+    });
+
+    expect(config.get("log.level")).toBe("info");
+  });
+
+  it("still populates the cache for a mapped flag", async () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    const featureControls = build(
+      config,
+      { LOG_LEVEL_FLAG: "log.level" },
+      listener,
+    );
+
+    listener.emit({ name: "LOG_LEVEL_FLAG", value: "debug", scopes: ["s"] });
+    const feature = await featureControls.getFeature("LOG_LEVEL_FLAG");
+
+    expect(feature).toEqual({ value: "debug", scopes: ["s"] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("throws at construction when a mapped path is not in the config schema", () => {
+    const config = makeConfig();
+
+    expect(
+      () =>
+        new FeatureControls({
+          brokerUrl: "http://broker",
+          configObject: config,
+          configVariables: { BAD_FLAG: "does.not.exist" },
+        }),
+    ).toThrow(/does\.not\.exist/);
+  });
+
+  it("throws at construction when configVariables is given without a configObject", () => {
+    expect(
+      () =>
+        new FeatureControls({
+          brokerUrl: "http://broker",
+          configVariables: { LOG_LEVEL_FLAG: "log.level" },
+        }),
+    ).toThrow();
+  });
+
+  it("works normally when no config binding is configured", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("example_number");
+
+    expect(feature.value).toBe(true);
   });
 });

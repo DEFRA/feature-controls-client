@@ -22,6 +22,38 @@ const defaultTTLSeconds = 30;
 const NOT_FOUND = 404;
 
 /**
+ * Build a lookup of flag name (upper-cased) to convict config path, validating
+ * at construction that each path exists in the schema.
+ *
+ * @param {object} [configObject] - A convict config instance.
+ * @param {Record<string, string>} configVariables - Map of flag name to the
+ *   dotted convict path it drives.
+ * @returns {Map<string, string>}
+ */
+function buildConfigBindings(configObject, configVariables) {
+  const entries = Object.entries(configVariables);
+  if (entries.length === 0) {
+    return new Map();
+  }
+  if (!configObject) {
+    throw new Error(
+      "feature-controls: configVariables was given without a configObject",
+    );
+  }
+
+  const bindings = new Map();
+  for (const [flag, path] of entries) {
+    if (!configObject.has(path)) {
+      throw new Error(
+        `feature-controls: config path '${path}' for flag '${flag}' is not in the config schema`,
+      );
+    }
+    bindings.set(flag.toUpperCase(), path);
+  }
+  return bindings;
+}
+
+/**
  * Client for reading feature control values from the grants config broker.
  *
  * Values are cached in memory for `ttlMs`.
@@ -40,6 +72,8 @@ export class FeatureControls {
   #getToken;
   #cache;
   #listener;
+  #configObject;
+  #configBindings;
 
   /**
    * @param {object} [options]
@@ -63,6 +97,15 @@ export class FeatureControls {
    *   set, start listening for pushed updates on construction.
    * @param {(options: object) => {start: () => boolean, stop: () => Promise<void>}} [options.createListener]
    *   - Factory for the queue listener; injectable for testing.
+   * @param {object} [options.configObject] - A convict config instance whose
+   *   entries are kept in step with feature-control values. Required when
+   *   `configVariables` is given.
+   * @param {Record<string, string>} [options.configVariables] - Map of flag
+   *   name to the dotted convict path it drives, e.g.
+   *   `{ MY_FLAG: "log.level" }`. When a pushed update arrives for a mapped
+   *   flag, the corresponding config entry is set (and the config re-validated;
+   *   a value that fails validation is discarded, leaving the previous value).
+   *   Every path must exist in the config schema or construction throws.
    */
   constructor({
     brokerUrl = defaultBrokerUrl,
@@ -74,6 +117,8 @@ export class FeatureControls {
     awsEndpointUrl = defaultAwsEndpointUrl,
     useQueue = true,
     createListener = (options) => new FeatureControlListener(options),
+    configObject,
+    configVariables = {},
   } = {}) {
     this.#baseUrl = brokerUrl.endsWith("/")
       ? brokerUrl.slice(0, -1)
@@ -82,6 +127,8 @@ export class FeatureControls {
     this.#fetch = fetch;
     this.#getToken = getToken;
     this.#cache = new Map();
+    this.#configObject = configObject;
+    this.#configBindings = buildConfigBindings(configObject, configVariables);
 
     if (queueUrl && queueUrl !== "#") {
       this.#listener = createListener({
@@ -118,10 +165,26 @@ export class FeatureControls {
   }
 
   #applyEvent({ name, value, scopes }) {
-    this.#cache.set(name.toUpperCase(), {
+    const featureName = name.toUpperCase();
+    this.#cache.set(featureName, {
       result: { value, scopes: scopes ?? [] },
       fetchedAt: Date.now(),
     });
+    this.#applyToConfig(featureName, value);
+  }
+
+  #applyToConfig(featureName, value) {
+    const path = this.#configBindings.get(featureName);
+    if (!path) {
+      return;
+    }
+    const previous = this.#configObject.get(path);
+    try {
+      this.#configObject.set(path, value);
+      this.#configObject.validate();
+    } catch {
+      this.#configObject.set(path, previous);
+    }
   }
 
   /**
@@ -187,6 +250,7 @@ export class FeatureControls {
 
     if (!result.error) {
       this.#cache.set(featureName, { result, fetchedAt: Date.now() });
+      this.#applyToConfig(featureName, result.value);
     }
 
     return result;
