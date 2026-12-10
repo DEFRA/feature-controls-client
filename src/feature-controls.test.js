@@ -791,4 +791,98 @@ describe("FeatureControls config binding", () => {
 
     expect(feature.value).toBe(true);
   });
+
+  it("calls the flag's onChange hook with a pushed value", () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    const changes = [];
+    build(
+      config,
+      {
+        LOG_LEVEL_FLAG: {
+          configPath: "log.level",
+          onChange: (value) => changes.push(value),
+        },
+      },
+      listener,
+    );
+
+    listener.emit({ name: "LOG_LEVEL_FLAG", value: "debug", scopes: [] });
+
+    expect(changes).toEqual(["debug"]);
+    expect(config.get("log.level")).toBe("debug");
+  });
+
+  it("calls the flag's onChange hook with a fetched value", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: "trace", scopes: [] }));
+    const config = makeConfig();
+    const listener = listenerFactory();
+    const changes = [];
+    const featureControls = build(
+      config,
+      {
+        LOG_LEVEL_FLAG: {
+          configPath: "log.level",
+          onChange: (value) => changes.push(value),
+        },
+      },
+      listener,
+    );
+
+    await featureControls.getFeature("LOG_LEVEL_FLAG");
+
+    expect(changes).toEqual(["trace"]);
+  });
+
+  it("supports an onChange hook with no configPath and no configObject", () => {
+    const listener = listenerFactory();
+    const changes = [];
+    build(
+      undefined,
+      { SOME_FLAG: { onChange: (value) => changes.push(value) } },
+      listener,
+    );
+
+    listener.emit({ name: "SOME_FLAG", value: 42, scopes: [] });
+
+    expect(changes).toEqual([42]);
+  });
+
+  it("does not call onChange for a fetch that failed", async () => {
+    fetchMock.mockResponseOnce("", { status: 500 });
+    const listener = listenerFactory();
+    const changes = [];
+    const featureControls = build(
+      undefined,
+      { SOME_FLAG: { onChange: (value) => changes.push(value) } },
+      listener,
+    );
+
+    await featureControls.getFeature("SOME_FLAG", { defaultValue: false });
+
+    expect(changes).toEqual([]);
+  });
+
+  it("does not let a throwing onChange break the lookup or the config update", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: "debug", scopes: [] }));
+    const config = makeConfig();
+    const listener = listenerFactory();
+    const featureControls = build(
+      config,
+      {
+        LOG_LEVEL_FLAG: {
+          configPath: "log.level",
+          onChange: () => {
+            throw new Error("hook boom");
+          },
+        },
+      },
+      listener,
+    );
+
+    const feature = await featureControls.getFeature("LOG_LEVEL_FLAG");
+
+    expect(feature.value).toBe("debug");
+    expect(config.get("log.level")).toBe("debug");
+  });
 });

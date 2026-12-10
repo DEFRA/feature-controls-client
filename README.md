@@ -77,10 +77,10 @@ await manual.stop(); // on shutdown
 
 ### Binding feature controls to a convict config
 
-If your service holds its settings in a [convict](https://github.com/mozilla/node-convict)
-config, you can map feature controls onto config entries. Pass your `config`
-instance as `configObject` and a `featureSetup` map of flag name to its setup,
-whose `configPath` is the dotted convict path the flag drives:
+You can react to feature-control values with a `featureSetup` map of flag name
+to its setup. Each setup can have a `configPath` (bind the flag to a
+[convict](https://github.com/mozilla/node-convict) config entry) and/or an
+`onChange` hook, filled independently:
 
 ```js
 import { config } from "./config.js";
@@ -90,16 +90,23 @@ const featureControls = new FeatureControls({
   featureSetup: {
     MY_LOG_LEVEL_FLAG: { configPath: "log.level" },
     MY_PORT_FLAG: { configPath: "port" },
+    MY_TOGGLE_FLAG: {
+      onChange: (value) => reconfigureSomething(value),
+    },
   },
 });
 ```
 
-A mapped config entry is updated whenever the client learns a new value for its
-flag — both when a value is fetched via `getFeature` and when a pushed update
-arrives on the queue. The client calls `config.set(path, value)` and
-re-validates the config; a value that fails validation is discarded and the
-previous value is kept, so a bad flag can never leave the config invalid. Every
-path must exist in the config schema, otherwise the constructor throws.
+Both are applied whenever the client learns a new value for the flag — when a
+value is fetched via `getFeature` and when a pushed update arrives on the queue:
+
+- `configPath` sets the convict entry (`config.set(path, value)`) and
+  re-validates the config; a value that fails validation is discarded and the
+  previous value is kept, so a bad flag can never leave the config invalid.
+  Every `configPath` must exist in the config schema, otherwise the constructor
+  throws, and binding a `configPath` requires a `configObject`.
+- `onChange` is called with the new value. Its failures are swallowed so a
+  broken hook can never break a lookup or the listener loop.
 
 Notes:
 
