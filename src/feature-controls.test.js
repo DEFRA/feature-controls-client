@@ -519,20 +519,20 @@ describe("FeatureControls config binding", () => {
     return { createListener, emit: (event) => onFeatureUpdate(event) };
   };
 
-  const build = (configObject, configVariables, listener) =>
+  const build = (configObject, featureSetup, listener) =>
     new FeatureControls({
       brokerUrl: "http://broker",
       queueUrl: "http://sqs/queue",
       useQueue: false,
       createListener: listener.createListener,
       configObject,
-      configVariables,
+      featureSetup,
     });
 
   it("a pushed event updates the mapped convict config entry", () => {
     const config = makeConfig();
     const listener = listenerFactory();
-    build(config, { LOG_LEVEL_FLAG: "log.level" }, listener);
+    build(config, { LOG_LEVEL_FLAG: { configPath: "log.level" } }, listener);
 
     listener.emit({ name: "LOG_LEVEL_FLAG", value: "debug", scopes: [] });
 
@@ -542,7 +542,7 @@ describe("FeatureControls config binding", () => {
   it("matches the mapped flag case-insensitively", () => {
     const config = makeConfig();
     const listener = listenerFactory();
-    build(config, { LOG_LEVEL_FLAG: "log.level" }, listener);
+    build(config, { LOG_LEVEL_FLAG: { configPath: "log.level" } }, listener);
 
     listener.emit({ name: "log_level_flag", value: "trace", scopes: [] });
 
@@ -552,7 +552,7 @@ describe("FeatureControls config binding", () => {
   it("leaves the config untouched for an unmapped flag", () => {
     const config = makeConfig();
     const listener = listenerFactory();
-    build(config, { LOG_LEVEL_FLAG: "log.level" }, listener);
+    build(config, { LOG_LEVEL_FLAG: { configPath: "log.level" } }, listener);
 
     listener.emit({ name: "SOMETHING_ELSE", value: "debug", scopes: [] });
 
@@ -562,7 +562,7 @@ describe("FeatureControls config binding", () => {
   it("keeps the previous value when the pushed value is invalid for the entry", () => {
     const config = makeConfig();
     const listener = listenerFactory();
-    build(config, { PORT_FLAG: "port" }, listener);
+    build(config, { PORT_FLAG: { configPath: "port" } }, listener);
 
     listener.emit({ name: "PORT_FLAG", value: "not-a-port", scopes: [] });
 
@@ -575,7 +575,7 @@ describe("FeatureControls config binding", () => {
     const listener = listenerFactory();
     const featureControls = build(
       config,
-      { LOG_LEVEL_FLAG: "log.level" },
+      { LOG_LEVEL_FLAG: { configPath: "log.level" } },
       listener,
     );
 
@@ -590,7 +590,7 @@ describe("FeatureControls config binding", () => {
     const listener = listenerFactory();
     const featureControls = build(
       config,
-      { LOG_LEVEL_FLAG: "log.level" },
+      { LOG_LEVEL_FLAG: { configPath: "log.level" } },
       listener,
     );
 
@@ -606,7 +606,7 @@ describe("FeatureControls config binding", () => {
     const listener = listenerFactory();
     const featureControls = build(
       config,
-      { LOG_LEVEL_FLAG: "log.level" },
+      { LOG_LEVEL_FLAG: { configPath: "log.level" } },
       listener,
     );
 
@@ -625,17 +625,17 @@ describe("FeatureControls config binding", () => {
         new FeatureControls({
           brokerUrl: "http://broker",
           configObject: config,
-          configVariables: { BAD_FLAG: "does.not.exist" },
+          featureSetup: { BAD_FLAG: { configPath: "does.not.exist" } },
         }),
     ).toThrow(/does\.not\.exist/);
   });
 
-  it("throws at construction when configVariables is given without a configObject", () => {
+  it("throws at construction when featureSetup is given without a configObject", () => {
     expect(
       () =>
         new FeatureControls({
           brokerUrl: "http://broker",
-          configVariables: { LOG_LEVEL_FLAG: "log.level" },
+          featureSetup: { LOG_LEVEL_FLAG: { configPath: "log.level" } },
         }),
     ).toThrow();
   });

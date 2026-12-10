@@ -79,17 +79,17 @@ await manual.stop(); // on shutdown
 
 If your service holds its settings in a [convict](https://github.com/mozilla/node-convict)
 config, you can map feature controls onto config entries. Pass your `config`
-instance as `configObject` and a `configVariables` map of flag name to the
-dotted convict path it drives:
+instance as `configObject` and a `featureSetup` map of flag name to its setup,
+whose `configPath` is the dotted convict path the flag drives:
 
 ```js
 import { config } from "./config.js";
 
 const featureControls = new FeatureControls({
   configObject: config,
-  configVariables: {
-    MY_LOG_LEVEL_FLAG: "log.level",
-    MY_PORT_FLAG: "port",
+  featureSetup: {
+    MY_LOG_LEVEL_FLAG: { configPath: "log.level" },
+    MY_PORT_FLAG: { configPath: "port" },
   },
 });
 ```
