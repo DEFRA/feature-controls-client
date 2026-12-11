@@ -321,6 +321,24 @@ describe("FeatureControls startup", () => {
     expect(feature.value).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("prefetches featureSetup flags in parallel", async () => {
+    const fetch = vi.fn(() => new Promise(() => {})); // never resolves
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      fetch,
+      getToken: async () => null,
+      featureSetup: { FLAG_A: {}, FLAG_B: {} },
+    });
+
+    // Let all pending microtasks drain; a serial prefetch would stall on the
+    // first unresolved fetch and dispatch only one.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(featureControls).toBeInstanceOf(FeatureControls);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("FeatureControls authentication", () => {

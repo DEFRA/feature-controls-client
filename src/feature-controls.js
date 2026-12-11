@@ -163,9 +163,11 @@ export class FeatureControls {
   }
 
   async #prefetch() {
-    for (const flag of this.#featureFlags) {
-      await this.#resolveFeature(flag, this.#prefetchDefault(flag));
-    }
+    await Promise.all(
+      this.#featureFlags.map((flag) =>
+        this.#resolveFeature(flag, this.#prefetchDefault(flag)),
+      ),
+    );
   }
 
   // A mapped flag defaults to its current config value, so an absent flag
