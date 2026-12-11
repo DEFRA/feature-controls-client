@@ -151,6 +151,20 @@ export class FeatureControls {
   }
 
   /**
+   * Construct a client, warm it up, and resolve once it is ready — a one-step
+   * alternative to `new FeatureControls(...)` then `warmup()`/`ready()`.
+   *
+   * @param {object} [options] - The {@link FeatureControls} constructor options.
+   * @returns {Promise<FeatureControls>} The warmed-up client.
+   */
+  static async create(options) {
+    const featureControls = new FeatureControls(options);
+    featureControls.warmup();
+    await featureControls.ready();
+    return featureControls;
+  }
+
+  /**
    * Fetch and apply every flag named in `featureSetup`, warming the cache and
    * any bound config entries so the first reads are already current. Flags are
    * fetched in parallel. Safe to call again to re-warm. Await completion via

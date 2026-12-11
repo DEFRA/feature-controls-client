@@ -289,6 +289,24 @@ describe("FeatureControls startup", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("create() constructs, warms up, and resolves once ready", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: true, scopes: ["feature.example"] }),
+    );
+
+    const featureControls = await FeatureControls.create({
+      brokerUrl: "http://broker",
+      featureSetup: { EXAMPLE_FLAG: {} },
+    });
+
+    expect(featureControls).toBeInstanceOf(FeatureControls);
+
+    const feature = await featureControls.getFeature("example_flag");
+
+    expect(feature).toEqual({ value: true, scopes: ["feature.example"] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("ready() resolves before warmup is called", async () => {
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
