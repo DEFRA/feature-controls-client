@@ -277,6 +277,37 @@ describe("FeatureControls", () => {
   });
 });
 
+describe("FeatureControls startup", () => {
+  it("ready() resolves when no featureSetup is given", async () => {
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    await expect(featureControls.ready()).resolves.toBeUndefined();
+  });
+
+  it("prefetches a featureSetup flag at construction, warming the cache", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: true, scopes: ["feature.example"] }),
+    );
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      featureSetup: { EXAMPLE_FLAG: {} },
+    });
+
+    await featureControls.ready();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://broker/api/feature-control/EXAMPLE_FLAG",
+      {},
+    );
+
+    const feature = await featureControls.getFeature("example_flag");
+
+    expect(feature).toEqual({ value: true, scopes: ["feature.example"] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("FeatureControls authentication", () => {
   const okResponse = () => ({
     status: 200,
@@ -609,6 +640,9 @@ describe("FeatureControls config binding", () => {
       { LOG_LEVEL_FLAG: { configPath: "log.level" } },
       listener,
     );
+
+    await featureControls.ready();
+    fetchMock.mockClear();
 
     listener.emit({ name: "LOG_LEVEL_FLAG", value: "debug", scopes: ["s"] });
     const feature = await featureControls.getFeature("LOG_LEVEL_FLAG");

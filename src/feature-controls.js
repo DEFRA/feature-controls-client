@@ -76,6 +76,8 @@ export class FeatureControls {
   #listener;
   #configObject;
   #configBindings;
+  #featureFlags;
+  #ready;
 
   /**
    * @param {object} [options]
@@ -132,6 +134,7 @@ export class FeatureControls {
     this.#cache = new Map();
     this.#configObject = configObject;
     this.#configBindings = buildConfigBindings(configObject, featureSetup);
+    this.#featureFlags = Object.keys(featureSetup);
 
     if (queueUrl && queueUrl !== "#") {
       this.#listener = createListener({
@@ -143,6 +146,25 @@ export class FeatureControls {
       if (useQueue) {
         this.#listener.start();
       }
+    }
+
+    this.#ready = this.#prefetch();
+  }
+
+  /**
+   * Resolve once the flags named in `featureSetup` have been fetched and
+   * applied at construction. Resolves immediately when no `featureSetup`
+   * was given.
+   *
+   * @returns {Promise<void>}
+   */
+  ready() {
+    return this.#ready;
+  }
+
+  async #prefetch() {
+    for (const flag of this.#featureFlags) {
+      await this.#resolveFeature(flag, undefined);
     }
   }
 
