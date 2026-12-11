@@ -76,7 +76,6 @@ export class FeatureControls {
   #listener;
   #configObject;
   #configBindings;
-  #featureFlags;
   #ready;
 
   /**
@@ -134,7 +133,6 @@ export class FeatureControls {
     this.#cache = new Map();
     this.#configObject = configObject;
     this.#configBindings = buildConfigBindings(configObject, featureSetup);
-    this.#featureFlags = Object.keys(featureSetup);
 
     if (queueUrl && queueUrl !== "#") {
       this.#listener = createListener({
@@ -148,7 +146,7 @@ export class FeatureControls {
       }
     }
 
-    this.#ready = this.#prefetch();
+    this.#ready = this.#prefetch(Object.keys(featureSetup));
   }
 
   /**
@@ -162,9 +160,9 @@ export class FeatureControls {
     return this.#ready;
   }
 
-  async #prefetch() {
+  async #prefetch(flags) {
     await Promise.all(
-      this.#featureFlags.map((flag) =>
+      flags.map((flag) =>
         this.#resolveFeature(flag, this.#prefetchDefault(flag)),
       ),
     );
