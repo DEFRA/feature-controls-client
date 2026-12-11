@@ -76,6 +76,7 @@ export class FeatureControls {
   #listener;
   #configObject;
   #configBindings;
+  #featureFlags;
   #ready;
 
   /**
@@ -133,6 +134,8 @@ export class FeatureControls {
     this.#cache = new Map();
     this.#configObject = configObject;
     this.#configBindings = buildConfigBindings(configObject, featureSetup);
+    this.#featureFlags = Object.keys(featureSetup);
+    this.#ready = Promise.resolve();
 
     if (queueUrl && queueUrl !== "#") {
       this.#listener = createListener({
@@ -145,14 +148,23 @@ export class FeatureControls {
         this.#listener.start();
       }
     }
-
-    this.#ready = this.#prefetch(Object.keys(featureSetup));
   }
 
   /**
-   * Resolve once the flags named in `featureSetup` have been fetched and
-   * applied at construction. Resolves immediately when no `featureSetup`
-   * was given.
+   * Fetch and apply every flag named in `featureSetup`, warming the cache and
+   * any bound config entries so the first reads are already current. Flags are
+   * fetched in parallel. Safe to call again to re-warm. Await completion via
+   * {@link FeatureControls#ready}.
+   *
+   * @returns {void}
+   */
+  warmup() {
+    this.#ready = this.#prefetch();
+  }
+
+  /**
+   * Resolve once the most recent {@link FeatureControls#warmup} has finished.
+   * Resolves immediately when `warmup` has not been called.
    *
    * @returns {Promise<void>}
    */
@@ -160,9 +172,9 @@ export class FeatureControls {
     return this.#ready;
   }
 
-  async #prefetch(flags) {
+  async #prefetch() {
     await Promise.all(
-      flags.map((flag) =>
+      this.#featureFlags.map((flag) =>
         this.#resolveFeature(flag, this.#prefetchDefault(flag)),
       ),
     );

@@ -278,13 +278,24 @@ describe("FeatureControls", () => {
 });
 
 describe("FeatureControls startup", () => {
-  it("ready() resolves when no featureSetup is given", async () => {
+  it("does not fetch at construction, only on warmup", async () => {
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      featureSetup: { EXAMPLE_FLAG: {} },
+    });
+
+    await featureControls.ready();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ready() resolves before warmup is called", async () => {
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
     await expect(featureControls.ready()).resolves.toBeUndefined();
   });
 
-  it("prefetches a featureSetup flag at construction, warming the cache", async () => {
+  it("warmup fetches a featureSetup flag, warming the cache", async () => {
     fetchMock.mockResponseOnce(
       JSON.stringify({ value: true, scopes: ["feature.example"] }),
     );
@@ -294,6 +305,7 @@ describe("FeatureControls startup", () => {
       featureSetup: { EXAMPLE_FLAG: {} },
     });
 
+    featureControls.warmup();
     await featureControls.ready();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -307,7 +319,24 @@ describe("FeatureControls startup", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("prefetches an unbound flag with an undefined default", async () => {
+  it("ready() resolves once the warmup has finished", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      featureSetup: { EXAMPLE_FLAG: {} },
+    });
+
+    featureControls.warmup();
+    await featureControls.ready();
+
+    const feature = await featureControls.getFeature("example_flag");
+
+    expect(feature.value).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("warmup fetches an unbound flag with an undefined default", async () => {
     fetchMock.mockResponseOnce("", { status: 404 });
 
     const featureControls = new FeatureControls({
@@ -315,6 +344,7 @@ describe("FeatureControls startup", () => {
       featureSetup: { SOME_FLAG: {} },
     });
 
+    featureControls.warmup();
     await featureControls.ready();
     const feature = await featureControls.getFeature("some_flag");
 
@@ -322,7 +352,7 @@ describe("FeatureControls startup", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("prefetches featureSetup flags in parallel", async () => {
+  it("warmup fetches featureSetup flags in parallel", async () => {
     const fetch = vi.fn(() => new Promise(() => {})); // never resolves
 
     const featureControls = new FeatureControls({
@@ -332,11 +362,12 @@ describe("FeatureControls startup", () => {
       featureSetup: { FLAG_A: {}, FLAG_B: {} },
     });
 
-    // Let all pending microtasks drain; a serial prefetch would stall on the
+    featureControls.warmup();
+
+    // Let all pending microtasks drain; a serial warmup would stall on the
     // first unresolved fetch and dispatch only one.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(featureControls).toBeInstanceOf(FeatureControls);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
@@ -674,9 +705,6 @@ describe("FeatureControls config binding", () => {
       listener,
     );
 
-    await featureControls.ready();
-    fetchMock.mockClear();
-
     listener.emit({ name: "LOG_LEVEL_FLAG", value: "debug", scopes: ["s"] });
     const feature = await featureControls.getFeature("LOG_LEVEL_FLAG");
 
@@ -684,7 +712,7 @@ describe("FeatureControls config binding", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("prefetches a mapped flag using the current config value as the default", async () => {
+  it("warmup fetches a mapped flag using the current config value as the default", async () => {
     fetchMock.mockResponseOnce("", { status: 404 });
     const config = makeConfig();
     const listener = listenerFactory();
@@ -694,6 +722,7 @@ describe("FeatureControls config binding", () => {
       listener,
     );
 
+    featureControls.warmup();
     await featureControls.ready();
     const feature = await featureControls.getFeature("LOG_LEVEL_FLAG");
 
