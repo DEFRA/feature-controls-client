@@ -112,6 +112,42 @@ Notes:
   (`config.get(path)`) as the default when you want an absent flag to leave the
   entry unchanged.
 
+### Warming up at startup
+
+By default the client fetches lazily: the first `getFeature` for a flag hits
+the broker. To have the flags named in `featureSetup` fetched and applied up
+front — so the cache (and any bound config entries) are current before the
+first read — warm the client up:
+
+```js
+const featureControls = new FeatureControls({
+  configObject: config,
+  featureSetup,
+});
+
+featureControls.warmup(); // fetches every featureSetup flag in parallel
+await featureControls.ready(); // resolves once that warm-up has finished
+```
+
+`warmup()` starts the work and returns nothing; `ready()` resolves when the
+most recent warm-up completes (and immediately when `warmup()` has not been
+called), so a health check or request handler can await readiness without
+holding the warm-up itself. `warmup()` is safe to call again to re-warm.
+
+For the common case, `FeatureControls.create` does all three steps and resolves
+to the ready client:
+
+```js
+const featureControls = await FeatureControls.create({
+  configObject: config,
+  featureSetup,
+});
+```
+
+During warm-up each flag is fetched with a default of its current config value
+when it is mapped (so an absent flag leaves the config entry unchanged), and
+`undefined` when it is not.
+
 ## Making changes
 
 Refer to the [contributing documentation](CONTRIBUTING.md).
