@@ -164,8 +164,8 @@ Refer to the [contributing documentation](CONTRIBUTING.md).
 | Variable                              | Default                | Description                                                                       |
 | ------------------------------------- | ---------------------- | --------------------------------------------------------------------------------- |
 | `ENVIRONMENT`                         | `local`                | CDP environment. `local` targets `http://localhost:3001` and sends no auth token. |
-| `BACKEND_SERVICE_AUTH_AUDIENCE`       | `grants-config-broker` | JWT audience requested when minting the broker service token.                     |
-| `BACKEND_SERVICE_AUTH_TOKEN_DURATION` | `60`                   | Minted token lifetime in seconds (max 900).                                       |
+| `FEATURE_CONTROL_AUTH_AUDIENCE`       | `grants-config-broker` | JWT audience requested when minting the broker service token.                     |
+| `FEATURE_CONTROL_AUTH_TOKEN_DURATION` | `60`                   | Minted token lifetime in seconds (max 900).                                       |
 | `FEATURES_QUEUE_URL`                  | `#`                    | SQS queue URL for pushed feature-control updates. `#` (the default) disables it.  |
 | `AWS_REGION`                          | `eu-west-2`            | AWS region for the SQS listener.                                                  |
 | `AWS_ENDPOINT_URL`                    | _(unset)_              | AWS endpoint override, used to point the SQS listener at LocalStack.              |
