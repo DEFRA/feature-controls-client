@@ -306,6 +306,21 @@ describe("FeatureControls startup", () => {
     expect(feature).toEqual({ value: true, scopes: ["feature.example"] });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("prefetches an unbound flag with an undefined default", async () => {
+    fetchMock.mockResponseOnce("", { status: 404 });
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      featureSetup: { SOME_FLAG: {} },
+    });
+
+    await featureControls.ready();
+    const feature = await featureControls.getFeature("some_flag");
+
+    expect(feature.value).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("FeatureControls authentication", () => {
@@ -649,6 +664,24 @@ describe("FeatureControls config binding", () => {
 
     expect(feature).toEqual({ value: "debug", scopes: ["s"] });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("prefetches a mapped flag using the current config value as the default", async () => {
+    fetchMock.mockResponseOnce("", { status: 404 });
+    const config = makeConfig();
+    const listener = listenerFactory();
+    const featureControls = build(
+      config,
+      { LOG_LEVEL_FLAG: { configPath: "log.level" } },
+      listener,
+    );
+
+    await featureControls.ready();
+    const feature = await featureControls.getFeature("LOG_LEVEL_FLAG");
+
+    expect(feature.value).toBe("info");
+    expect(config.get("log.level")).toBe("info");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("throws at construction when a mapped path is not in the config schema", () => {

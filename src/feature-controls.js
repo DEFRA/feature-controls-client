@@ -164,8 +164,16 @@ export class FeatureControls {
 
   async #prefetch() {
     for (const flag of this.#featureFlags) {
-      await this.#resolveFeature(flag, undefined);
+      await this.#resolveFeature(flag, this.#prefetchDefault(flag));
     }
+  }
+
+  // A mapped flag defaults to its current config value, so an absent flag
+  // leaves the config entry (and the resolved value) unchanged; an unmapped
+  // flag has no such anchor and defaults to undefined.
+  #prefetchDefault(flag) {
+    const path = this.#configBindings.get(flag.toUpperCase());
+    return path ? this.#configObject.get(path) : undefined;
   }
 
   /**
