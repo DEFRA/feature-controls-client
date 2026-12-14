@@ -75,6 +75,79 @@ manual.start();
 await manual.stop(); // on shutdown
 ```
 
+### Binding feature controls to a convict config
+
+If your service holds its settings in a [convict](https://github.com/mozilla/node-convict)
+config, you can map feature controls onto config entries. Pass your `config`
+instance as `configObject` and a `featureSetup` map of flag name to its setup,
+whose `configPath` is the dotted convict path the flag drives:
+
+```js
+import { config } from "./config.js";
+
+const featureControls = new FeatureControls({
+  configObject: config,
+  featureSetup: {
+    MY_LOG_LEVEL_FLAG: { configPath: "log.level" },
+    MY_PORT_FLAG: { configPath: "port" },
+  },
+});
+```
+
+A mapped config entry is updated whenever the client learns a new value for its
+flag — both when a value is fetched via `getFeature` and when a pushed update
+arrives on the queue. The client calls `config.set(path, value)` and
+re-validates the config; a value that fails validation is discarded and the
+previous value is kept, so a bad flag can never leave the config invalid. Every
+path must exist in the config schema, otherwise the constructor throws.
+
+Notes:
+
+- Updates only reach code that reads `config.get(path)` fresh each time;
+  anything that read the value once at startup will not see later changes.
+- If a path is also driven by an environment variable, the env var is used at
+  startup and the flag will change it after.
+- A `getFeature` call for an absent flag resolves to its `defaultValue`, and
+  that default is written to the config entry, so pass the current config value
+  (`config.get(path)`) as the default when you want an absent flag to leave the
+  entry unchanged.
+
+### Warming up at startup
+
+By default the client fetches lazily: the first `getFeature` for a flag hits
+the broker. To have the flags named in `featureSetup` fetched and applied up
+front — so the cache (and any bound config entries) are current before the
+first read — warm the client up:
+
+```js
+const featureControls = new FeatureControls({
+  configObject: config,
+  featureSetup,
+});
+
+featureControls.warmup(); // fetches every featureSetup flag in parallel
+await featureControls.ready(); // resolves once that warm-up has finished
+```
+
+`warmup()` starts the work and returns nothing; `ready()` resolves when the
+most recent warm-up completes (and immediately when `warmup()` has not been
+called), so a health check or request handler can await readiness without
+holding the warm-up itself. `warmup()` is safe to call again to re-warm.
+
+For the common case, `FeatureControls.create` does all three steps and resolves
+to the ready client:
+
+```js
+const featureControls = await FeatureControls.create({
+  configObject: config,
+  featureSetup,
+});
+```
+
+During warm-up each flag is fetched with a default of its current config value
+when it is mapped (so an absent flag leaves the config entry unchanged), and
+`undefined` when it is not.
+
 ## Making changes
 
 Refer to the [contributing documentation](CONTRIBUTING.md).

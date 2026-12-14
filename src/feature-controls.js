@@ -22,6 +22,40 @@ const defaultTTLSeconds = 30;
 const NOT_FOUND = 404;
 
 /**
+ * Build a lookup of flag name (upper-cased) to convict config path, validating
+ * at construction that each path exists in the schema.
+ *
+ * @param {object} [configObject] - A convict config instance.
+ * @param {Record<string, {configPath: string}>} featureSetup - Map of flag
+ *   name to its setup, whose `configPath` is the dotted convict path it drives.
+ * @returns {Map<string, string>}
+ */
+function buildConfigBindings(configObject, featureSetup) {
+  const entries = Object.entries(featureSetup).filter(
+    ([, setup]) => setup?.configPath !== undefined,
+  );
+  if (entries.length === 0) {
+    return new Map();
+  }
+  if (!configObject) {
+    throw new Error(
+      "feature-controls: featureSetup has a configPath but no configObject was given",
+    );
+  }
+
+  const bindings = new Map();
+  for (const [flag, { configPath }] of entries) {
+    if (!configObject.has(configPath)) {
+      throw new Error(
+        `feature-controls: config path '${configPath}' for flag '${flag}' is not in the config schema`,
+      );
+    }
+    bindings.set(flag.toUpperCase(), configPath);
+  }
+  return bindings;
+}
+
+/**
  * Client for reading feature control values from the grants config broker.
  *
  * Values are cached in memory for `ttlMs`.
@@ -40,6 +74,10 @@ export class FeatureControls {
   #getToken;
   #cache;
   #listener;
+  #configObject;
+  #configBindings;
+  #featureFlags;
+  #ready;
 
   /**
    * @param {object} [options]
@@ -63,6 +101,16 @@ export class FeatureControls {
    *   set, start listening for pushed updates on construction.
    * @param {(options: object) => {start: () => boolean, stop: () => Promise<void>}} [options.createListener]
    *   - Factory for the queue listener; injectable for testing.
+   * @param {object} [options.configObject] - A convict config instance whose
+   *   entries are kept in step with feature-control values. Required when
+   *   `featureSetup` is given.
+   * @param {Record<string, {configPath: string}>} [options.featureSetup] - Map
+   *   of flag name to its setup. Its `configPath` is the dotted convict path
+   *   the flag drives, e.g. `{ MY_FLAG: { configPath: "log.level" } }`. When a
+   *   value for a mapped flag is fetched or pushed, the corresponding config
+   *   entry is set (and the config re-validated; a value that fails validation
+   *   is discarded, leaving the previous value). Every path must exist in the
+   *   config schema or construction throws.
    */
   constructor({
     brokerUrl = defaultBrokerUrl,
@@ -74,6 +122,8 @@ export class FeatureControls {
     awsEndpointUrl = defaultAwsEndpointUrl,
     useQueue = true,
     createListener = (options) => new FeatureControlListener(options),
+    configObject,
+    featureSetup = {},
   } = {}) {
     this.#baseUrl = brokerUrl.endsWith("/")
       ? brokerUrl.slice(0, -1)
@@ -82,6 +132,10 @@ export class FeatureControls {
     this.#fetch = fetch;
     this.#getToken = getToken;
     this.#cache = new Map();
+    this.#configObject = configObject;
+    this.#configBindings = buildConfigBindings(configObject, featureSetup);
+    this.#featureFlags = Object.keys(featureSetup);
+    this.#ready = Promise.resolve();
 
     if (queueUrl && queueUrl !== "#") {
       this.#listener = createListener({
@@ -94,6 +148,58 @@ export class FeatureControls {
         this.#listener.start();
       }
     }
+  }
+
+  /**
+   * Construct a client, warm it up, and resolve once it is ready — a one-step
+   * alternative to `new FeatureControls(...)` then `warmup()`/`ready()`.
+   *
+   * @param {object} [options] - The {@link FeatureControls} constructor options.
+   * @returns {Promise<FeatureControls>} The warmed-up client.
+   */
+  static async create(options) {
+    const featureControls = new FeatureControls(options);
+    featureControls.warmup();
+    await featureControls.ready();
+    return featureControls;
+  }
+
+  /**
+   * Fetch and apply every flag named in `featureSetup`, warming the cache and
+   * any bound config entries so the first reads are already current. Flags are
+   * fetched in parallel. Safe to call again to re-warm. Await completion via
+   * {@link FeatureControls#ready}.
+   *
+   * @returns {void}
+   */
+  warmup() {
+    this.#ready = this.#prefetch();
+  }
+
+  /**
+   * Resolve once the most recent {@link FeatureControls#warmup} has finished.
+   * Resolves immediately when `warmup` has not been called.
+   *
+   * @returns {Promise<void>}
+   */
+  ready() {
+    return this.#ready;
+  }
+
+  async #prefetch() {
+    await Promise.all(
+      this.#featureFlags.map((flag) =>
+        this.#resolveFeature(flag, this.#prefetchDefault(flag)),
+      ),
+    );
+  }
+
+  // A mapped flag defaults to its current config value, so an absent flag
+  // leaves the config entry (and the resolved value) unchanged; an unmapped
+  // flag has no such anchor and defaults to undefined.
+  #prefetchDefault(flag) {
+    const path = this.#configBindings.get(flag.toUpperCase());
+    return path ? this.#configObject.get(path) : undefined;
   }
 
   /**
@@ -118,10 +224,26 @@ export class FeatureControls {
   }
 
   #applyEvent({ name, value, scopes }) {
-    this.#cache.set(name.toUpperCase(), {
+    const featureName = name.toUpperCase();
+    this.#cache.set(featureName, {
       result: { value, scopes: scopes ?? [] },
       fetchedAt: Date.now(),
     });
+    this.#applyToConfig(featureName, value);
+  }
+
+  #applyToConfig(featureName, value) {
+    const path = this.#configBindings.get(featureName);
+    if (!path) {
+      return;
+    }
+    const previous = this.#configObject.get(path);
+    try {
+      this.#configObject.set(path, value);
+      this.#configObject.validate();
+    } catch {
+      this.#configObject.set(path, previous);
+    }
   }
 
   /**
@@ -187,6 +309,7 @@ export class FeatureControls {
 
     if (!result.error) {
       this.#cache.set(featureName, { result, fetchedAt: Date.now() });
+      this.#applyToConfig(featureName, result.value);
     }
 
     return result;
