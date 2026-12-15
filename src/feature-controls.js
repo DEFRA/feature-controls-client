@@ -56,6 +56,38 @@ function buildConfigBindings(configObject, featureSetup) {
 }
 
 /**
+ * Build a lookup of flag name (upper-cased) to its `onChange` hook. A flag with
+ * no `onChange` function is ignored.
+ *
+ * @param {Record<string, {onChange?: (value: *) => void}>} featureSetup - Map
+ *   of flag name to its setup.
+ * @returns {Map<string, (value: *) => void>}
+ */
+function buildOnChangeHooks(featureSetup) {
+  const hooks = new Map();
+  for (const [flag, setup] of Object.entries(featureSetup)) {
+    if (typeof setup?.onChange === "function") {
+      hooks.set(flag.toUpperCase(), setup.onChange);
+    }
+  }
+  return hooks;
+}
+
+/**
+ * Build a fail-soft lookup result: the supplied value with no scopes, and an
+ * `error` only when one is given.
+ *
+ * @param {*} value - The value to return (usually the caller's default).
+ * @param {string} [error] - The failure reason, when the lookup did not succeed.
+ * @returns {FeatureResult}
+ */
+function fallbackResult(value, error) {
+  return error === undefined
+    ? { value, scopes: [] }
+    : { value, scopes: [], error };
+}
+
+/**
  * Client for reading feature control values from the grants config broker.
  *
  * Values are cached in memory for `ttlMs`.
@@ -76,6 +108,7 @@ export class FeatureControls {
   #listener;
   #configObject;
   #configBindings;
+  #onChangeHooks;
   #featureFlags;
   #ready;
 
@@ -104,13 +137,14 @@ export class FeatureControls {
    * @param {object} [options.configObject] - A convict config instance whose
    *   entries are kept in step with feature-control values. Required when
    *   `featureSetup` is given.
-   * @param {Record<string, {configPath: string}>} [options.featureSetup] - Map
-   *   of flag name to its setup. Its `configPath` is the dotted convict path
-   *   the flag drives, e.g. `{ MY_FLAG: { configPath: "log.level" } }`. When a
-   *   value for a mapped flag is fetched or pushed, the corresponding config
-   *   entry is set (and the config re-validated; a value that fails validation
-   *   is discarded, leaving the previous value). Every path must exist in the
-   *   config schema or construction throws.
+   * @param {Record<string, {configPath?: string, onChange?: (value: *) => void}>} [options.featureSetup]
+   *   - Map of flag name to its setup, applied whenever a value for the flag is
+   *   fetched or pushed. `configPath` is the dotted convict path the flag drives
+   *   (the entry is set and the config re-validated; a value that fails
+   *   validation is discarded, leaving the previous value — every path must
+   *   exist in the config schema or construction throws). `onChange` is a hook
+   *   called with the new value; it is independent of `configPath` and its
+   *   failures are swallowed so they cannot break lookups or the listener.
    */
   constructor({
     brokerUrl = defaultBrokerUrl,
@@ -134,6 +168,7 @@ export class FeatureControls {
     this.#cache = new Map();
     this.#configObject = configObject;
     this.#configBindings = buildConfigBindings(configObject, featureSetup);
+    this.#onChangeHooks = buildOnChangeHooks(featureSetup);
     this.#featureFlags = Object.keys(featureSetup);
     this.#ready = Promise.resolve();
 
@@ -225,11 +260,16 @@ export class FeatureControls {
 
   #applyEvent({ name, value, scopes }) {
     const featureName = name.toUpperCase();
-    this.#cache.set(featureName, {
-      result: { value, scopes: scopes ?? [] },
-      fetchedAt: Date.now(),
-    });
-    this.#applyToConfig(featureName, value);
+    this.#applyValue(featureName, { value, scopes: scopes ?? [] });
+  }
+
+  #applyValue(featureName, result) {
+    if (result.error) {
+      return;
+    }
+    this.#cache.set(featureName, { result, fetchedAt: Date.now() });
+    this.#applyToConfig(featureName, result.value);
+    this.#runOnChange(featureName, result.value);
   }
 
   #applyToConfig(featureName, value) {
@@ -243,6 +283,18 @@ export class FeatureControls {
       this.#configObject.validate();
     } catch {
       this.#configObject.set(path, previous);
+    }
+  }
+
+  #runOnChange(featureName, value) {
+    const onChange = this.#onChangeHooks.get(featureName);
+    if (!onChange) {
+      return;
+    }
+    try {
+      onChange(value);
+    } catch {
+      // A consumer hook must not break lookups or the listener loop.
     }
   }
 
@@ -261,17 +313,16 @@ export class FeatureControls {
    */
   async getFeature(name, { defaultValue, scope } = {}) {
     if (/\s/.test(name)) {
-      return {
-        value: defaultValue,
-        scopes: [],
-        error: `feature-control ${name}: name must not contain spaces`,
-      };
+      return fallbackResult(
+        defaultValue,
+        `feature-control ${name}: name must not contain spaces`,
+      );
     }
 
     const result = await this.#resolveFeature(name, defaultValue);
 
     if (this.#filteredScopeNotPresent(result, scope)) {
-      return { value: defaultValue, scopes: [] };
+      return fallbackResult(defaultValue);
     }
 
     return result;
@@ -307,10 +358,7 @@ export class FeatureControls {
 
     const result = await this.#fetchFeature(name, featureName, defaultValue);
 
-    if (!result.error) {
-      this.#cache.set(featureName, { result, fetchedAt: Date.now() });
-      this.#applyToConfig(featureName, result.value);
-    }
+    this.#applyValue(featureName, result);
 
     return result;
   }
@@ -327,19 +375,18 @@ export class FeatureControls {
         await this.#authOptions(),
       );
       if (res.status === NOT_FOUND) {
-        return { value: defaultValue, scopes: [] };
+        return fallbackResult(defaultValue);
       }
       if (!res.ok) {
-        return {
-          value: defaultValue,
-          scopes: [],
-          error: `feature-control ${name}: HTTP ${res.status}`,
-        };
+        return fallbackResult(
+          defaultValue,
+          `feature-control ${name}: HTTP ${res.status}`,
+        );
       }
       const { value, scopes } = await res.json();
       return { value, scopes };
     } catch (err) {
-      return { value: defaultValue, scopes: [], error: err.message };
+      return fallbackResult(defaultValue, err.message);
     }
   }
 }
