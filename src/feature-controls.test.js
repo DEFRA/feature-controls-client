@@ -99,7 +99,7 @@ describe("FeatureControls", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      {},
+      { headers: { "Accept-Version": "2" } },
     );
   });
 
@@ -114,7 +114,7 @@ describe("FeatureControls", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      {},
+      { headers: { "Accept-Version": "2" } },
     );
   });
 
@@ -272,8 +272,132 @@ describe("FeatureControls", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:3001/api/feature-control/EXAMPLE_NUMBER",
-      {},
+      { headers: { "Accept-Version": "2" } },
     );
+  });
+});
+
+describe("FeatureControls value per scope", () => {
+  const scopeMap = { default: 2, "grant.x": 5 };
+
+  it("sends the Accept-Version: 2 header on broker requests", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    await featureControls.getFeature("example_number");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://broker/api/feature-control/EXAMPLE_NUMBER",
+      { headers: { "Accept-Version": "2" } },
+    );
+  });
+
+  it("getFeature resolves the requested scope's entry from a scope-map", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: scopeMap, scopes: ["grant.x", "service.y"] }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("example_number", {
+      scope: "grant.x",
+    });
+
+    expect(feature.value).toBe(5);
+  });
+
+  it("getFeature falls back to the default scope when the scope has no entry", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: scopeMap, scopes: ["grant.x", "service.y"] }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("example_number", {
+      scope: "service.y",
+    });
+
+    expect(feature.value).toBe(2);
+  });
+
+  it("getFeature resolves the default scope when no scope is given", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ value: scopeMap, scopes: [] }));
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("example_number");
+
+    expect(feature.value).toBe(2);
+  });
+
+  it("getFeature resolves different scopes from a single cached scope-map", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: scopeMap, scopes: ["grant.x", "service.y"] }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const inScope = await featureControls.getFeature("example_number", {
+      scope: "grant.x",
+    });
+    const defaulted = await featureControls.getFeature("example_number", {
+      scope: "service.y",
+    });
+
+    expect(inScope.value).toBe(5);
+    expect(defaulted.value).toBe(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the constructor scope as the default scope for getFeature", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({
+        value: { default: 2, "service.grants-ui": 9 },
+        scopes: ["service.grants-ui"],
+      }),
+    );
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      scope: "service.grants-ui",
+    });
+
+    const feature = await featureControls.getFeature("example_number");
+
+    expect(feature.value).toBe(9);
+  });
+
+  it("treats a scalar value from an older broker as the default scope", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: 7, scopes: ["grant.x"] }),
+    );
+
+    const featureControls = new FeatureControls({
+      brokerUrl: "http://broker",
+      scope: "grant.x",
+    });
+
+    const feature = await featureControls.getFeature("example_number");
+
+    expect(feature.value).toBe(7);
+  });
+
+  it("keeps a per-scope value of false rather than falling through to default", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({
+        value: { default: true, "grant.x": false },
+        scopes: ["grant.x"],
+      }),
+    );
+
+    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+
+    const feature = await featureControls.getFeature("example_toggle", {
+      scope: "grant.x",
+    });
+
+    expect(feature.value).toBe(false);
   });
 });
 
@@ -328,7 +452,7 @@ describe("FeatureControls startup", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_FLAG",
-      {},
+      { headers: { "Accept-Version": "2" } },
     );
 
     const feature = await featureControls.getFeature("example_flag");
@@ -409,7 +533,12 @@ describe("FeatureControls authentication", () => {
 
     expect(fetch).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      { headers: { Authorization: "Bearer service-token" } },
+      {
+        headers: {
+          "Accept-Version": "2",
+          Authorization: "Bearer service-token",
+        },
+      },
     );
   });
 
@@ -425,7 +554,7 @@ describe("FeatureControls authentication", () => {
 
     expect(fetch).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      {},
+      { headers: { "Accept-Version": "2" } },
     );
   });
 
@@ -632,7 +761,7 @@ describe("FeatureControls config binding", () => {
     return { createListener, emit: (event) => onFeatureUpdate(event) };
   };
 
-  const build = (configObject, featureSetup, listener) =>
+  const build = (configObject, featureSetup, listener, scope) =>
     new FeatureControls({
       brokerUrl: "http://broker",
       queueUrl: "http://sqs/queue",
@@ -640,6 +769,7 @@ describe("FeatureControls config binding", () => {
       createListener: listener.createListener,
       configObject,
       featureSetup,
+      scope,
     });
 
   it("a pushed event updates the mapped convict config entry", () => {
@@ -861,6 +991,44 @@ describe("FeatureControls config binding", () => {
     await featureControls.getFeature("SOME_FLAG", { defaultValue: false });
 
     expect(changes).toEqual([]);
+  });
+
+  it("binds the constructor scope's value from a pushed scope-map", () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    build(
+      config,
+      { LOG_LEVEL_FLAG: { configPath: "log.level" } },
+      listener,
+      "service.config-browser",
+    );
+
+    listener.emit({
+      name: "LOG_LEVEL_FLAG",
+      value: { default: "info", "service.config-browser": "debug" },
+      scopes: [],
+    });
+
+    expect(config.get("log.level")).toBe("debug");
+  });
+
+  it("calls onChange with the constructor scope's value from a scope-map", () => {
+    const listener = listenerFactory();
+    const changes = [];
+    build(
+      undefined,
+      { SOME_FLAG: { onChange: (value) => changes.push(value) } },
+      listener,
+      "grant.x",
+    );
+
+    listener.emit({
+      name: "SOME_FLAG",
+      value: { default: 1, "grant.x": 42 },
+      scopes: [],
+    });
+
+    expect(changes).toEqual([42]);
   });
 
   it("does not let a throwing onChange break the lookup or the config update", async () => {
