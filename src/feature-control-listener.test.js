@@ -103,6 +103,29 @@ describe("FeatureControlListener", () => {
     expect(sqsClient.deleted).toEqual(["receipt-1"]);
   });
 
+  it("uses the valuesByScope attribute as the value when present", async () => {
+    const updates = [];
+    const scopeMap = { default: 2, "grant.x": 5 };
+    const message = aMessage({ value: 2 });
+    message.MessageAttributes.valuesByScope = {
+      DataType: "String",
+      StringValue: JSON.stringify(scopeMap),
+    };
+    const sqsClient = fakeSqsClient({ batches: [[message]] });
+
+    const listener = new FeatureControlListener({
+      queueUrl: "http://sqs/queue",
+      onFeatureUpdate: (event) => updates.push(event),
+      sqsClient,
+    });
+
+    await listener.start();
+    await waitFor(() => updates.length === 1);
+    await listener.stop();
+
+    expect(updates[0].value).toEqual(scopeMap);
+  });
+
   it("keeps polling after a receive error rather than throwing", async () => {
     const updates = [];
     const sqsClient = fakeSqsClient({
