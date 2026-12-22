@@ -323,6 +323,12 @@ describe("FeatureControls", () => {
 
 describe("FeatureControls value per scope", () => {
   const scopeMap = { default: 2, "grant.x": 5 };
+  const multipleScopes = {
+    default: 2,
+    "grant.x": 5,
+    "grant.y": 3,
+    "grant.z": 4,
+  };
 
   describe("getFeature", () => {
     it("sends the Accept-Version: 2 header on broker requests", async () => {
@@ -457,6 +463,59 @@ describe("FeatureControls value per scope", () => {
       });
 
       expect(feature.value).toBe(false);
+    });
+  });
+
+  describe("getFeatureScopes", () => {
+    it("sends the Accept-Version: 2 header on broker requests", async () => {
+      fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      await featureControls.getFeatureScopes("example_number");
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://broker/api/feature-control/EXAMPLE_NUMBER",
+        { headers: { "Accept-Version": "2" } },
+      );
+    });
+
+    it("returns the full map", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          value: multipleScopes,
+          scopes: ["grant.x", "grant.y", "grant.z"],
+        }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeatureScopes("example_number");
+
+      expect(feature.value).toEqual({
+        default: 2,
+        "grant.x": 5,
+        "grant.y": 3,
+        "grant.z": 4,
+      });
+    });
+
+    it("wraps the default value as a scope-map when the feature is absent", async () => {
+      fetchMock.mockResponseOnce("", { status: 404 });
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeatureScopes("example_number", {
+        defaultValue: 7,
+      });
+
+      expect(feature.value).toEqual({ default: 7 });
     });
   });
 });

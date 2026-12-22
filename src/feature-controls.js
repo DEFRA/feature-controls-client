@@ -57,6 +57,17 @@ function resolveScope(value, scope) {
 }
 
 /**
+ * Express a value as a scope-map: a scope-map is returned as-is, and a scalar
+ * (an older broker, or a caller default) is wrapped as its `default` scope.
+ *
+ * @param {*} value - A scalar or a scope-map.
+ * @returns {object}
+ */
+function toScopeMap(value) {
+  return isScopeMap(value) ? value : { default: value };
+}
+
+/**
  * Build a lookup of flag name (upper-cased) to convict config path, validating
  * at construction that each path exists in the schema.
  *
@@ -377,6 +388,35 @@ export class FeatureControls {
     }
 
     return { value: resolveScope(result.value, scope), scopes: result.scopes };
+  }
+
+  /**
+   * Look up a feature control's full value by name, without narrowing to a
+   * single scope. Returns the value exactly as the broker stores it — a
+   * scope-map for a scope-valued feature, or a scalar otherwise — along with its
+   * scopes. Unlike {@link FeatureControls#getFeature} it neither filters by
+   * scope nor resolves the value, so a caller can inspect every scope's entry.
+   * Shares the same cache as `getFeature`.
+   *
+   * @param {string} name - Feature control name.
+   * @param {object} [options] - Lookup options.
+   * @param {*} [options.defaultValue] - Value returned when the feature is
+   *   absent, inactive, or the request fails.
+   * @returns {Promise<FeatureResult>} The feature's value and scopes, plus an
+   *   `error` string when the lookup did not succeed.
+   */
+  async getFeatureScopes(name, { defaultValue } = {}) {
+    // A v2 lookup always yields a scope-map, so only the fall-back default needs
+    // wrapping to keep the returned value a scope-map on 404/error.
+    const fallback = toScopeMap(defaultValue);
+    if (/\s/.test(name)) {
+      return fallbackResult(
+        fallback,
+        `feature-control ${name}: name must not contain spaces`,
+      );
+    }
+
+    return this.#resolveFeature(name, fallback);
   }
 
   #filteredScopeNotPresent(result, scope) {
