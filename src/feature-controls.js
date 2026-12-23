@@ -191,7 +191,7 @@ export class FeatureControls {
    *   (the entry is set and the config re-validated; a value that fails
    *   validation is discarded, leaving the previous value — every path must
    *   exist in the config schema or construction throws). `onChange` is a hook
-   *   called with the new value; it is independent of `configPath` and its
+   *   called with the new scope-map value; it is independent of `configPath` and its
    *   failures are swallowed so they cannot break lookups or the listener.
    * @param {string} [options.scope] - This consumer's own scope identity (e.g.
    *   `service.grants-ui`). Used as the default scope for {@link
@@ -323,11 +323,11 @@ export class FeatureControls {
       return;
     }
     this.#cache.set(featureName, { result, fetchedAt: Date.now() });
-    // Config and onChange take a single value, so resolve the stored value for
+    // Config take a single value, so resolve the stored value for
     // this consumer's own scope before applying it.
     const resolved = resolveScope(result.value, this.#scope);
     this.#applyToConfig(featureName, resolved);
-    this.#runOnChange(featureName, resolved);
+    this.#runOnChange(featureName, result.value);
   }
 
   #applyToConfig(featureName, value) {

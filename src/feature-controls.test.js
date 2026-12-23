@@ -1137,7 +1137,7 @@ describe("FeatureControls config binding", () => {
     expect(config.get("log.level")).toBe("debug");
   });
 
-  it("calls onChange with the constructor scope's value from a scope-map", () => {
+  it("calls onChange with the scope-map", () => {
     const listener = listenerFactory();
     const changes = [];
     build(
@@ -1153,7 +1153,7 @@ describe("FeatureControls config binding", () => {
       scopes: [],
     });
 
-    expect(changes).toEqual([42]);
+    expect(changes).toEqual([{ default: 1, "grant.x": 42 }]);
   });
 
   it("does not let a throwing onChange break the lookup or the config update", async () => {
