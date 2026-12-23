@@ -53,6 +53,7 @@ function resolveScope(value, scope) {
   if (!isScopeMap(value)) {
     return value;
   }
+
   return value[scope] ?? value.default;
 }
 
