@@ -10,7 +10,8 @@ NPM module for allowing easy use of the grants feature controls system
 npm install --save @defra/feature-controls-client
 ```
 
-You will need to inform the Platform Experience team of the name of your service that intends to consume feature controls, so your
+You will need to inform the Platform Experience team of the name of your service
+that intends to consume feature controls, so your
 service is added to the allowlist for the broker endpoints.
 
 ### Reading a feature
@@ -30,12 +31,53 @@ mint an auth token, the supplied `defaultValue` is returned rather than
 throwing. A missing defaultValue will become `undefined`, but you should
 provide one based on the data type you expect.
 
-You can pass a scope in the options to getFeature. In which case the results will be filtered, based on the flag having that scope or not. If the
-scope is not present, then the default value will be returned.
+You can pass a `scope` in the options to `getFeature`. It both filters (the
+`defaultValue` is returned when the flag does not have that scope) and selects
+the value for that scope — see [Value per scope](#value-per-scope) below.
 
-The constructor supports options to customise working with feature controls on local environments etc, . however you should not need to modify anything for basic integration with feature controls.
+The constructor supports options to customise working with feature controls on
+local environments etc, . however you should not need to modify anything for
+basic integration with feature controls.
 
 There is caching of the calls, default to 30 seconds, to avoid unnecessary calls.
+
+### Value per scope
+
+A feature control can carry a different value per scope. The client resolves the
+value for the consumer's own scope, falling back to the control's `default`
+scope when there is no entry for it. Set the consumer's identity once with the
+`scope` constructor option:
+
+```js
+const featureControls = new FeatureControls({
+  scope: "service.grants-ui", // this consumer's identity
+});
+
+// Resolves the `service.grants-ui` entry, or the control's `default` scope.
+const { value } = await featureControls.getFeature("my_feature", {
+  defaultValue: false,
+});
+
+// Read as a different scope for a single call.
+const other = await featureControls.getFeature("my_feature", {
+  scope: "grant.example-grants",
+  defaultValue: false,
+});
+```
+
+The `scope` passed to `getFeature` defaults to the constructor's `scope`. It is
+used two ways, as before and as new:
+
+- **Allow-list filter (unchanged):** if a scope is given and it is not one of
+  the feature's `scopes`, the `defaultValue` is returned.
+- **Value selection (new):** otherwise the feature's value for that scope is
+  returned, or its `default` scope when the scope has no entry of its own.
+
+With no `scope` configured anywhere, everything resolves to the `default`
+scope — i.e. today's behaviour — so existing consumers need no change.
+
+The same resolution applies to values bound to convict config and to `onChange`
+hooks (see below): they receive the value for the client's configured `scope`.
 
 ### Authentication
 

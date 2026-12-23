@@ -20,6 +20,53 @@ import { FeatureControlListener } from "./feature-control-listener.js";
 
 const defaultTTLSeconds = 30;
 const NOT_FOUND = 404;
+const ACCEPT_VERSION_HEADER = "Accept-Version";
+const CLIENT_API_VERSION = "2";
+
+/**
+ * Whether a value is a scope-map: a non-null, non-array, non-Date object. The
+ * feature types (boolean/number/string/date/list-*) are never plain objects, so
+ * this is an unambiguous discriminator for "value is keyed by scope".
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
+function isScopeMap(value) {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    !(value instanceof Date)
+  );
+}
+
+/**
+ * Resolve a stored value to a single value for the given scope. A scalar (such
+ * as a caller default) is returned as-is; a scope-map returns the scope's own
+ * entry, or `default` when it has none or no scope is given.
+ *
+ * @param {*} value - A scalar or a scope-map.
+ * @param {string} [scope] - The consumer's scope.
+ * @returns {*}
+ */
+function resolveScope(value, scope) {
+  if (!isScopeMap(value)) {
+    return value;
+  }
+
+  return value[scope] ?? value.default;
+}
+
+/**
+ * Express a value as a scope-map: a scope-map is returned as-is, and a scalar
+ * (such as a caller default) is wrapped as its `default` scope.
+ *
+ * @param {*} value - A scalar or a scope-map.
+ * @returns {object}
+ */
+function toScopeMap(value) {
+  return isScopeMap(value) ? value : { default: value };
+}
 
 /**
  * Build a lookup of flag name (upper-cased) to convict config path, validating
@@ -111,6 +158,7 @@ export class FeatureControls {
   #onChangeHooks;
   #featureFlags;
   #ready;
+  #scope;
 
   /**
    * @param {object} [options]
@@ -143,8 +191,13 @@ export class FeatureControls {
    *   (the entry is set and the config re-validated; a value that fails
    *   validation is discarded, leaving the previous value — every path must
    *   exist in the config schema or construction throws). `onChange` is a hook
-   *   called with the new value; it is independent of `configPath` and its
+   *   called with the new scope-map value; it is independent of `configPath` and its
    *   failures are swallowed so they cannot break lookups or the listener.
+   * @param {string} [options.scope] - This consumer's own scope identity (e.g.
+   *   `service.grants-ui`). Used as the default scope for {@link
+   *   FeatureControls#getFeature} and to resolve scope-valued features bound to
+   *   config or `onChange`. Absent means everything resolves to the `default`
+   *   scope, i.e. today's behaviour.
    */
   constructor({
     brokerUrl = defaultBrokerUrl,
@@ -158,6 +211,7 @@ export class FeatureControls {
     createListener = (options) => new FeatureControlListener(options),
     configObject,
     featureSetup = {},
+    scope,
   } = {}) {
     this.#baseUrl = brokerUrl.endsWith("/")
       ? brokerUrl.slice(0, -1)
@@ -171,6 +225,7 @@ export class FeatureControls {
     this.#onChangeHooks = buildOnChangeHooks(featureSetup);
     this.#featureFlags = Object.keys(featureSetup);
     this.#ready = Promise.resolve();
+    this.#scope = scope;
 
     if (queueUrl && queueUrl !== "#") {
       this.#listener = createListener({
@@ -268,7 +323,10 @@ export class FeatureControls {
       return;
     }
     this.#cache.set(featureName, { result, fetchedAt: Date.now() });
-    this.#applyToConfig(featureName, result.value);
+    // Config take a single value, so resolve the stored value for
+    // this consumer's own scope before applying it.
+    const resolved = resolveScope(result.value, this.#scope);
+    this.#applyToConfig(featureName, resolved);
     this.#runOnChange(featureName, result.value);
   }
 
@@ -305,13 +363,14 @@ export class FeatureControls {
    * @param {object} [options] - Lookup options.
    * @param {*} [options.defaultValue] - Value returned when the feature is
    *   absent, inactive, out of scope, or the request fails.
-   * @param {string} [options.scope] - When given, the value is only returned
-   *   if this scope is one of the feature's scopes; otherwise the default is
-   *   returned.
+   * @param {string} [options.scope] - The scope to read as; defaults to the
+   *   client's configured scope. When given, the default is returned unless the
+   *   scope is one of the feature's scopes, and a scope-valued feature resolves
+   *   to this scope's entry (or its `default` scope when it has none).
    * @returns {Promise<FeatureResult>} The feature's value and scopes, plus an
    *   `error` string when the lookup did not succeed.
    */
-  async getFeature(name, { defaultValue, scope } = {}) {
+  async getFeature(name, { defaultValue, scope = this.#scope } = {}) {
     if (/\s/.test(name)) {
       return fallbackResult(
         defaultValue,
@@ -321,17 +380,48 @@ export class FeatureControls {
 
     const result = await this.#resolveFeature(name, defaultValue);
 
+    if (result.error) {
+      return result;
+    }
+
     if (this.#filteredScopeNotPresent(result, scope)) {
       return fallbackResult(defaultValue);
     }
 
-    return result;
+    return { value: resolveScope(result.value, scope), scopes: result.scopes };
+  }
+
+  /**
+   * Look up a feature control's full value by name, without narrowing to a
+   * single scope. Returns the value exactly as the broker stores it — a
+   * scope-map for a scope-valued feature, or a scalar otherwise — along with its
+   * scopes. Unlike {@link FeatureControls#getFeature} it neither filters by
+   * scope nor resolves the value, so a caller can inspect every scope's entry.
+   * Shares the same cache as `getFeature`.
+   *
+   * @param {string} name - Feature control name.
+   * @param {object} [options] - Lookup options.
+   * @param {*} [options.defaultValue] - Value returned when the feature is
+   *   absent, inactive, or the request fails.
+   * @returns {Promise<FeatureResult>} The feature's value and scopes, plus an
+   *   `error` string when the lookup did not succeed.
+   */
+  async getFeatureScopes(name, { defaultValue } = {}) {
+    // A v2 lookup always yields a scope-map, so only the fall-back default needs
+    // wrapping to keep the returned value a scope-map on 404/error.
+    const fallback = toScopeMap(defaultValue);
+    if (/\s/.test(name)) {
+      return fallbackResult(
+        fallback,
+        `feature-control ${name}: name must not contain spaces`,
+      );
+    }
+
+    return this.#resolveFeature(name, fallback);
   }
 
   #filteredScopeNotPresent(result, scope) {
-    return (
-      !result.error && scope !== undefined && !result.scopes.includes(scope)
-    );
+    return scope !== undefined && !result.scopes.includes(scope);
   }
 
   /**
@@ -363,16 +453,20 @@ export class FeatureControls {
     return result;
   }
 
-  async #authOptions() {
+  async #requestOptions() {
+    const headers = { [ACCEPT_VERSION_HEADER]: CLIENT_API_VERSION };
     const token = await this.#getToken();
-    return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return { headers };
   }
 
   async #fetchFeature(name, featureName, defaultValue) {
     try {
       const res = await this.#fetch(
         `${this.#baseUrl}/api/feature-control/${featureName}`,
-        await this.#authOptions(),
+        await this.#requestOptions(),
       );
       if (res.status === NOT_FOUND) {
         return fallbackResult(defaultValue);
@@ -384,7 +478,7 @@ export class FeatureControls {
         );
       }
       const { value, scopes } = await res.json();
-      return { value, scopes };
+      return { value, scopes: scopes ?? [] };
     } catch (err) {
       return fallbackResult(defaultValue, err.message);
     }

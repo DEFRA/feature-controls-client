@@ -2,278 +2,520 @@ import convict from "convict";
 import { FeatureControls } from "./feature-controls.js";
 
 describe("FeatureControls", () => {
-  it("getFeature returns the value and scopes for a feature from the broker", async () => {
-    fetchMock.mockResponseOnce(
-      JSON.stringify({
-        name: "show-new-thing",
-        value: true,
-        type: "boolean",
-        scopes: ["feature.show-new-thing"],
-      }),
-    );
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const feature = await featureControls.getFeature("show-new-thing");
-
-    expect(feature.value).toBe(true);
-    expect(feature.scopes).toEqual(["feature.show-new-thing"]);
-  });
-
-  it("getFeature returns the default when the feature is absent (404)", async () => {
-    fetchMock.mockResponseOnce("", { status: 404 });
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const feature = await featureControls.getFeature("missing-thing", {
-      defaultValue: false,
-    });
-
-    expect(feature).toEqual({ value: false, scopes: [] });
-  });
-
-  it("getFeature returns an undefined value when the feature is absent and no default is given", async () => {
-    fetchMock.mockResponseOnce("", { status: 404 });
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const feature = await featureControls.getFeature("missing-thing");
-
-    expect(feature.value).toBeUndefined();
-    expect(feature.scopes).toEqual([]);
-  });
-
-  it("getFeature returns the default and an error when the broker errors (500)", async () => {
-    fetchMock.mockResponseOnce("", { status: 500 });
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const feature = await featureControls.getFeature("flaky-thing", {
-      defaultValue: false,
-    });
-
-    expect(feature).toEqual({
-      value: false,
-      scopes: [],
-      error: "feature-control flaky-thing: HTTP 500",
-    });
-  });
-
-  it("getFeature returns the default and an error when the request fails", async () => {
-    fetchMock.mockRejectOnce(new Error("network down"));
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const feature = await featureControls.getFeature("flaky-thing", {
-      defaultValue: false,
-    });
-
-    expect(feature).toEqual({
-      value: false,
-      scopes: [],
-      error: "network down",
-    });
-  });
-
-  it("getFeature returns an error and does not call the broker when the name contains spaces", async () => {
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const feature = await featureControls.getFeature("show new thing", {
-      defaultValue: false,
-    });
-
-    expect(feature).toEqual({
-      value: false,
-      scopes: [],
-      error: "feature-control show new thing: name must not contain spaces",
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("getFeature uppercases the feature name in the request", async () => {
-    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    await featureControls.getFeature("example_number");
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      {},
-    );
-  });
-
-  it("getFeature normalises a trailing slash on the broker url", async () => {
-    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
-
-    const featureControls = new FeatureControls({
-      brokerUrl: "http://broker/",
-    });
-
-    await featureControls.getFeature("example_number");
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      {},
-    );
-  });
-
-  it("getFeature caches a feature and does not re-request it within the ttl", async () => {
-    fetchMock.mockResponseOnce(
-      JSON.stringify({ value: true, scopes: ["feature.example"] }),
-    );
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const first = await featureControls.getFeature("example_number");
-    const second = await featureControls.getFeature("example_number");
-
-    expect(second).toEqual(first);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("getFeature caches a 404 result within the ttl", async () => {
-    fetchMock.mockResponseOnce("", { status: 404 });
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    await featureControls.getFeature("missing_thing", { defaultValue: false });
-    await featureControls.getFeature("missing_thing", { defaultValue: false });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("getFeature does not cache error results", async () => {
-    fetchMock.mockResponseOnce("", { status: 500 });
-    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const first = await featureControls.getFeature("example_number", {
-      defaultValue: false,
-    });
-    const second = await featureControls.getFeature("example_number", {
-      defaultValue: false,
-    });
-
-    expect(first.error).toBeDefined();
-    expect(second).toEqual({ value: true, scopes: [] });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("getFeature re-requests a feature after the ttl expires", async () => {
-    vi.useFakeTimers();
-    try {
-      fetchMock.mockResponse(JSON.stringify({ value: true, scopes: [] }));
+  describe("getFeature", () => {
+    it("returns the value and scopes for a feature from the broker", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          name: "show-new-thing",
+          value: { default: true },
+          type: "boolean",
+          scopes: ["feature.show-new-thing"],
+        }),
+      );
 
       const featureControls = new FeatureControls({
         brokerUrl: "http://broker",
-        ttlMs: 1000,
+      });
+
+      const feature = await featureControls.getFeature("show-new-thing");
+
+      expect(feature.value).toBe(true);
+      expect(feature.scopes).toEqual(["feature.show-new-thing"]);
+    });
+
+    describe("getFeature errors", () => {
+      it("returns the default when the feature is absent (404)", async () => {
+        fetchMock.mockResponseOnce("", { status: 404 });
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        const feature = await featureControls.getFeature("missing-thing", {
+          defaultValue: false,
+        });
+
+        expect(feature).toEqual({ value: false, scopes: [] });
+      });
+
+      it("returns an undefined value when the feature is absent and no default is given", async () => {
+        fetchMock.mockResponseOnce("", { status: 404 });
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        const feature = await featureControls.getFeature("missing-thing");
+
+        expect(feature.value).toBeUndefined();
+        expect(feature.scopes).toEqual([]);
+      });
+
+      it("returns the default and an error when the broker errors (500)", async () => {
+        fetchMock.mockResponseOnce("", { status: 500 });
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        const feature = await featureControls.getFeature("flaky-thing", {
+          defaultValue: false,
+        });
+
+        expect(feature).toEqual({
+          value: false,
+          scopes: [],
+          error: "feature-control flaky-thing: HTTP 500",
+        });
+      });
+
+      it("returns the default and an error when the request fails", async () => {
+        fetchMock.mockRejectOnce(new Error("network down"));
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        const feature = await featureControls.getFeature("flaky-thing", {
+          defaultValue: false,
+        });
+
+        expect(feature).toEqual({
+          value: false,
+          scopes: [],
+          error: "network down",
+        });
+      });
+    });
+
+    describe("getFeature normalization", () => {
+      it("getFeature returns an error and does not call the broker when the name contains spaces", async () => {
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        const feature = await featureControls.getFeature("show new thing", {
+          defaultValue: false,
+        });
+
+        expect(feature).toEqual({
+          value: false,
+          scopes: [],
+          error: "feature-control show new thing: name must not contain spaces",
+        });
+        expect(fetchMock).not.toHaveBeenCalled();
+      });
+
+      describe("the broker request", () => {
+        beforeEach(async () => {
+          fetchMock.mockResponseOnce(
+            JSON.stringify({ value: { default: true }, scopes: [] }),
+          );
+
+          const featureControls = new FeatureControls({
+            brokerUrl: "http://broker",
+          });
+
+          await featureControls.getFeature("example_number");
+        });
+
+        it("uppercases the feature name in the url", () => {
+          expect(fetchMock).toHaveBeenCalledWith(
+            "http://broker/api/feature-control/EXAMPLE_NUMBER",
+            expect.anything(),
+          );
+        });
+
+        it("sends the Accept-Version: 2 header", () => {
+          expect(fetchMock).toHaveBeenCalledWith(expect.any(String), {
+            headers: { "Accept-Version": "2" },
+          });
+        });
+      });
+
+      it("getFeature normalises a trailing slash on the broker url", async () => {
+        fetchMock.mockResponseOnce(
+          JSON.stringify({ value: { default: true }, scopes: [] }),
+        );
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker/",
+        });
+
+        await featureControls.getFeature("example_number");
+
+        expect(fetchMock).toHaveBeenCalledWith(
+          "http://broker/api/feature-control/EXAMPLE_NUMBER",
+          { headers: { "Accept-Version": "2" } },
+        );
+      });
+    });
+
+    describe("caching", () => {
+      it("getFeature caches a feature and does not re-request it within the ttl", async () => {
+        fetchMock.mockResponseOnce(
+          JSON.stringify({
+            value: { default: true },
+            scopes: ["feature.example"],
+          }),
+        );
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        const first = await featureControls.getFeature("example_number");
+        const second = await featureControls.getFeature("example_number");
+
+        expect(second).toEqual(first);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("getFeature caches a 404 result within the ttl", async () => {
+        fetchMock.mockResponseOnce("", { status: 404 });
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        await featureControls.getFeature("missing_thing", {
+          defaultValue: false,
+        });
+        await featureControls.getFeature("missing_thing", {
+          defaultValue: false,
+        });
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("getFeature does not cache error results", async () => {
+        fetchMock.mockResponseOnce("", { status: 500 });
+        fetchMock.mockResponseOnce(
+          JSON.stringify({ value: { default: true }, scopes: [] }),
+        );
+
+        const featureControls = new FeatureControls({
+          brokerUrl: "http://broker",
+        });
+
+        const first = await featureControls.getFeature("example_number", {
+          defaultValue: false,
+        });
+        const second = await featureControls.getFeature("example_number", {
+          defaultValue: false,
+        });
+
+        expect(first.error).toBeDefined();
+        expect(second).toEqual({ value: true, scopes: [] });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      it("getFeature re-requests a feature after the ttl expires", async () => {
+        vi.useFakeTimers();
+        try {
+          fetchMock.mockResponse(
+            JSON.stringify({ value: { default: true }, scopes: [] }),
+          );
+
+          const featureControls = new FeatureControls({
+            brokerUrl: "http://broker",
+            ttlMs: 1000,
+          });
+
+          await featureControls.getFeature("example_number");
+          vi.advanceTimersByTime(1001);
+          await featureControls.getFeature("example_number");
+
+          expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+
+    it("getFeature returns the value when the requested scope matches", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          value: { default: true },
+          scopes: ["service.my-service", "grant.x"],
+        }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeature("example_toggle", {
+        scope: "service.my-service",
+        defaultValue: false,
+      });
+
+      expect(feature.value).toBe(true);
+    });
+
+    it("getFeature returns the default when the requested scope does not match", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: { default: true }, scopes: ["grant.x"] }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeature("example_toggle", {
+        scope: "service.my-service",
+        defaultValue: false,
+      });
+
+      expect(feature).toEqual({ value: false, scopes: [] });
+    });
+
+    it("getFeature applies the scope per call against the cached value", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: { default: true }, scopes: ["grant.x"] }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const inScope = await featureControls.getFeature("example_toggle", {
+        scope: "grant.x",
+        defaultValue: false,
+      });
+      const outOfScope = await featureControls.getFeature("example_toggle", {
+        scope: "service.y",
+        defaultValue: false,
+      });
+
+      expect(inScope.value).toBe(true);
+      expect(outOfScope.value).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("getFeature defaults the broker url from the environment when none is given", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: { default: true }, scopes: [] }),
+      );
+
+      const featureControls = new FeatureControls();
+
+      await featureControls.getFeature("example_number");
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://localhost:3001/api/feature-control/EXAMPLE_NUMBER",
+        { headers: { "Accept-Version": "2" } },
+      );
+    });
+  });
+
+  describe("clear", () => {
+    it("clear(name) invalidates only that feature, leaving others cached", async () => {
+      fetchMock.mockResponse(
+        JSON.stringify({ value: { default: true }, scopes: [] }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
       });
 
       await featureControls.getFeature("example_number");
-      vi.advanceTimersByTime(1001);
+      await featureControls.getFeature("example_text");
+      featureControls.clear("example_number");
       await featureControls.getFeature("example_number");
+      await featureControls.getFeature("example_text");
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("clear(name) invalidates only that feature, leaving others cached", async () => {
-    fetchMock.mockResponse(JSON.stringify({ value: true, scopes: [] }));
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    await featureControls.getFeature("example_number");
-    await featureControls.getFeature("example_text");
-    featureControls.clear("example_number");
-    await featureControls.getFeature("example_number");
-    await featureControls.getFeature("example_text");
-
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-  });
-
-  it("clear() invalidates all cached features", async () => {
-    fetchMock.mockResponse(JSON.stringify({ value: true, scopes: [] }));
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    await featureControls.getFeature("example_number");
-    await featureControls.getFeature("example_text");
-    featureControls.clear();
-    await featureControls.getFeature("example_number");
-    await featureControls.getFeature("example_text");
-
-    expect(fetchMock).toHaveBeenCalledTimes(4);
-  });
-
-  it("getFeature returns the value when the requested scope matches", async () => {
-    fetchMock.mockResponseOnce(
-      JSON.stringify({
-        value: true,
-        scopes: ["service.my-service", "grant.x"],
-      }),
-    );
-
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
-
-    const feature = await featureControls.getFeature("example_toggle", {
-      scope: "service.my-service",
-      defaultValue: false,
+      expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
-    expect(feature.value).toBe(true);
+    it("clear() invalidates all cached features", async () => {
+      fetchMock.mockResponse(
+        JSON.stringify({ value: { default: true }, scopes: [] }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      await featureControls.getFeature("example_number");
+      await featureControls.getFeature("example_text");
+      featureControls.clear();
+      await featureControls.getFeature("example_number");
+      await featureControls.getFeature("example_text");
+
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
   });
+});
 
-  it("getFeature returns the default when the requested scope does not match", async () => {
-    fetchMock.mockResponseOnce(
-      JSON.stringify({ value: true, scopes: ["grant.x"] }),
-    );
+describe("FeatureControls value per scope", () => {
+  const scopeMap = { default: 2, "grant.x": 5 };
+  const multipleScopes = {
+    default: 2,
+    "grant.x": 5,
+    "grant.y": 3,
+    "grant.z": 4,
+  };
 
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+  describe("getFeature", () => {
+    it("getFeature resolves the requested scope's entry from a scope-map", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: scopeMap, scopes: ["grant.x", "service.y"] }),
+      );
 
-    const feature = await featureControls.getFeature("example_toggle", {
-      scope: "service.my-service",
-      defaultValue: false,
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeature("example_number", {
+        scope: "grant.x",
+      });
+
+      expect(feature.value).toBe(5);
     });
 
-    expect(feature).toEqual({ value: false, scopes: [] });
-  });
+    it("getFeature falls back to the default scope when the scope has no entry", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: scopeMap, scopes: ["grant.x", "service.y"] }),
+      );
 
-  it("getFeature applies the scope per call against the cached value", async () => {
-    fetchMock.mockResponseOnce(
-      JSON.stringify({ value: true, scopes: ["grant.x"] }),
-    );
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
 
-    const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
+      const feature = await featureControls.getFeature("example_number", {
+        scope: "service.y",
+      });
 
-    const inScope = await featureControls.getFeature("example_toggle", {
-      scope: "grant.x",
-      defaultValue: false,
-    });
-    const outOfScope = await featureControls.getFeature("example_toggle", {
-      scope: "service.y",
-      defaultValue: false,
+      expect(feature.value).toBe(2);
     });
 
-    expect(inScope.value).toBe(true);
-    expect(outOfScope.value).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    it("getFeature resolves the default scope when no scope is given", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: scopeMap, scopes: [] }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeature("example_number");
+
+      expect(feature.value).toBe(2);
+    });
+
+    it("getFeature resolves different scopes from a single cached scope-map", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: scopeMap, scopes: ["grant.x", "service.y"] }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const inScope = await featureControls.getFeature("example_number", {
+        scope: "grant.x",
+      });
+      const defaulted = await featureControls.getFeature("example_number", {
+        scope: "service.y",
+      });
+
+      expect(inScope.value).toBe(5);
+      expect(defaulted.value).toBe(2);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses the constructor scope as the default scope for getFeature", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          value: { default: 2, "service.grants-ui": 9 },
+          scopes: ["service.grants-ui"],
+        }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+        scope: "service.grants-ui",
+      });
+
+      const feature = await featureControls.getFeature("example_number");
+
+      expect(feature.value).toBe(9);
+    });
+
+    it("keeps a per-scope value of false rather than falling through to default", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          value: { default: true, "grant.x": false },
+          scopes: ["grant.x"],
+        }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeature("example_toggle", {
+        scope: "grant.x",
+      });
+
+      expect(feature.value).toBe(false);
+    });
   });
 
-  it("getFeature defaults the broker url from the environment when none is given", async () => {
-    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+  describe("getFeatureScopes", () => {
+    it("sends the Accept-Version: 2 header on broker requests", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ value: { default: true }, scopes: [] }),
+      );
 
-    const featureControls = new FeatureControls();
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
 
-    await featureControls.getFeature("example_number");
+      await featureControls.getFeatureScopes("example_number");
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/feature-control/EXAMPLE_NUMBER",
-      {},
-    );
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://broker/api/feature-control/EXAMPLE_NUMBER",
+        { headers: { "Accept-Version": "2" } },
+      );
+    });
+
+    it("returns the full map", async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          value: multipleScopes,
+          scopes: ["grant.x", "grant.y", "grant.z"],
+        }),
+      );
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeatureScopes("example_number");
+
+      expect(feature.value).toEqual({
+        default: 2,
+        "grant.x": 5,
+        "grant.y": 3,
+        "grant.z": 4,
+      });
+    });
+
+    it("wraps the default value as a scope-map when the feature is absent", async () => {
+      fetchMock.mockResponseOnce("", { status: 404 });
+
+      const featureControls = new FeatureControls({
+        brokerUrl: "http://broker",
+      });
+
+      const feature = await featureControls.getFeatureScopes("example_number", {
+        defaultValue: 7,
+      });
+
+      expect(feature.value).toEqual({ default: 7 });
+    });
   });
 });
 
@@ -291,7 +533,7 @@ describe("FeatureControls startup", () => {
 
   it("create() constructs, warms up, and resolves once ready", async () => {
     fetchMock.mockResponseOnce(
-      JSON.stringify({ value: true, scopes: ["feature.example"] }),
+      JSON.stringify({ value: { default: true }, scopes: ["feature.example"] }),
     );
 
     const featureControls = await FeatureControls.create({
@@ -315,7 +557,7 @@ describe("FeatureControls startup", () => {
 
   it("warmup fetches a featureSetup flag, warming the cache", async () => {
     fetchMock.mockResponseOnce(
-      JSON.stringify({ value: true, scopes: ["feature.example"] }),
+      JSON.stringify({ value: { default: true }, scopes: ["feature.example"] }),
     );
 
     const featureControls = new FeatureControls({
@@ -328,17 +570,22 @@ describe("FeatureControls startup", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_FLAG",
-      {},
+      { headers: { "Accept-Version": "2" } },
     );
 
     const feature = await featureControls.getFeature("example_flag");
 
-    expect(feature).toEqual({ value: true, scopes: ["feature.example"] });
+    expect(feature).toEqual({
+      value: true,
+      scopes: ["feature.example"],
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("ready() resolves once the warmup has finished", async () => {
-    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: { default: true }, scopes: [] }),
+    );
 
     const featureControls = new FeatureControls({
       brokerUrl: "http://broker",
@@ -394,7 +641,7 @@ describe("FeatureControls authentication", () => {
   const okResponse = () => ({
     status: 200,
     ok: true,
-    json: async () => ({ value: true, scopes: [] }),
+    json: async () => ({ value: { default: true }, scopes: [] }),
   });
 
   it("sends a bearer Authorization header from the token provider", async () => {
@@ -409,7 +656,12 @@ describe("FeatureControls authentication", () => {
 
     expect(fetch).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      { headers: { Authorization: "Bearer service-token" } },
+      {
+        headers: {
+          "Accept-Version": "2",
+          Authorization: "Bearer service-token",
+        },
+      },
     );
   });
 
@@ -425,7 +677,7 @@ describe("FeatureControls authentication", () => {
 
     expect(fetch).toHaveBeenCalledWith(
       "http://broker/api/feature-control/EXAMPLE_NUMBER",
-      {},
+      { headers: { "Accept-Version": "2" } },
     );
   });
 
@@ -632,7 +884,7 @@ describe("FeatureControls config binding", () => {
     return { createListener, emit: (event) => onFeatureUpdate(event) };
   };
 
-  const build = (configObject, featureSetup, listener) =>
+  const build = (configObject, featureSetup, listener, scope) =>
     new FeatureControls({
       brokerUrl: "http://broker",
       queueUrl: "http://sqs/queue",
@@ -640,6 +892,7 @@ describe("FeatureControls config binding", () => {
       createListener: listener.createListener,
       configObject,
       featureSetup,
+      scope,
     });
 
   it("a pushed event updates the mapped convict config entry", () => {
@@ -783,7 +1036,9 @@ describe("FeatureControls config binding", () => {
   });
 
   it("works normally when no config binding is configured", async () => {
-    fetchMock.mockResponseOnce(JSON.stringify({ value: true, scopes: [] }));
+    fetchMock.mockResponseOnce(
+      JSON.stringify({ value: { default: true }, scopes: [] }),
+    );
 
     const featureControls = new FeatureControls({ brokerUrl: "http://broker" });
 
@@ -861,6 +1116,44 @@ describe("FeatureControls config binding", () => {
     await featureControls.getFeature("SOME_FLAG", { defaultValue: false });
 
     expect(changes).toEqual([]);
+  });
+
+  it("binds the constructor scope's value from a pushed scope-map", () => {
+    const config = makeConfig();
+    const listener = listenerFactory();
+    build(
+      config,
+      { LOG_LEVEL_FLAG: { configPath: "log.level" } },
+      listener,
+      "service.config-browser",
+    );
+
+    listener.emit({
+      name: "LOG_LEVEL_FLAG",
+      value: { default: "info", "service.config-browser": "debug" },
+      scopes: [],
+    });
+
+    expect(config.get("log.level")).toBe("debug");
+  });
+
+  it("calls onChange with the scope-map", () => {
+    const listener = listenerFactory();
+    const changes = [];
+    build(
+      undefined,
+      { SOME_FLAG: { onChange: (value) => changes.push(value) } },
+      listener,
+      "grant.x",
+    );
+
+    listener.emit({
+      name: "SOME_FLAG",
+      value: { default: 1, "grant.x": 42 },
+      scopes: [],
+    });
+
+    expect(changes).toEqual([{ default: 1, "grant.x": 42 }]);
   });
 
   it("does not let a throwing onChange break the lookup or the config update", async () => {

@@ -14,9 +14,11 @@ const MAX_MESSAGES = 10;
  * Polls an SQS queue for feature-control update events and hands each one to
  * `onFeatureUpdate` as `{ name, value, scopes }`.
  *
- * The broker publishes the value as the message body (`JSON.stringify(value)`)
- * and the name/scopes as message attributes, so the queue must use SNS raw
- * message delivery.
+ * The broker publishes the default-scope value as the message body
+ * (`JSON.stringify(value)`) and the name/scopes as message attributes, so the
+ * queue must use SNS raw message delivery. For a scope-valued feature it also
+ * sends the full scope-map as the `valuesByScope` attribute; when present that
+ * is used as the value in preference to the body.
  */
 export class FeatureControlListener {
   #queueUrl;
@@ -106,8 +108,11 @@ export class FeatureControlListener {
   }
 
   async #handleMessage(message) {
-    const value = JSON.parse(message.Body);
-    const { name, scopes } = this.#extractAttributes(message);
+    const { name, scopes, valuesByScope } = this.#extractAttributes(message);
+    const value =
+      valuesByScope !== undefined
+        ? JSON.parse(valuesByScope)
+        : JSON.parse(message.Body);
     await this.#onFeatureUpdate({ name, value, scopes });
     await this.#deleteMessage(message);
   }
