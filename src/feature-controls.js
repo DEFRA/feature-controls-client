@@ -41,9 +41,9 @@ function isScopeMap(value) {
 }
 
 /**
- * Resolve a stored value to a single value for the given scope. A scalar (an
- * older broker, or a caller default) is returned as-is; a scope-map returns the
- * scope's own entry, or `default` when it has none or no scope is given.
+ * Resolve a stored value to a single value for the given scope. A scalar (such
+ * as a caller default) is returned as-is; a scope-map returns the scope's own
+ * entry, or `default` when it has none or no scope is given.
  *
  * @param {*} value - A scalar or a scope-map.
  * @param {string} [scope] - The consumer's scope.
@@ -59,7 +59,7 @@ function resolveScope(value, scope) {
 
 /**
  * Express a value as a scope-map: a scope-map is returned as-is, and a scalar
- * (an older broker, or a caller default) is wrapped as its `default` scope.
+ * (such as a caller default) is wrapped as its `default` scope.
  *
  * @param {*} value - A scalar or a scope-map.
  * @returns {object}

@@ -74,8 +74,7 @@ used two ways, as before and as new:
   returned, or its `default` scope when the scope has no entry of its own.
 
 With no `scope` configured anywhere, everything resolves to the `default`
-scope — i.e. today's behaviour — so existing consumers need no change. An older
-broker that returns a single (non-scoped) value is treated as that `default`.
+scope — i.e. today's behaviour — so existing consumers need no change.
 
 The same resolution applies to values bound to convict config and to `onChange`
 hooks (see below): they receive the value for the client's configured `scope`.
